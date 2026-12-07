@@ -28,7 +28,9 @@ means `episodes/<folder>`.
 - **Never make anything public, scheduled or unlisted.** Uploads are `private`. The owner publishes.
 - **Never skip a gate.** A gate is passed only when the owner says so in their own words in this chat
   ("approved", "ship it", "go"). Silence, "looks fine so far" or your own judgement is not approval.
-  Do not run `episode approve` without it.
+  Do not run `episode approve` without it. A gate can only be approved in the state right before
+  it (gate 1 at `researched`, gate 2 at `scene_built`, gate 3 at `shorts_rendered`); `approve`
+  refuses anywhere else.
 - **Stop at a gate by asking and ending the turn.** Do not start the next step in the same turn.
 - Nothing invented: every number and claim has a source (`/yt-research`); every image has a source
   and licence in `<ep>/film/credits.md` (generated from `film/photos.json`).
@@ -58,7 +60,9 @@ $PY -m pipeline.episode list              # folder name <TAB> state
 $PY -m pipeline.episode status <slug>     # state, voice, look, video_id, approvals, last error
 ```
 
-If `status` shows a last error, read it first and fix its cause before acting. Then, per episode,
+If `status` shows a last error, read it first and fix its cause before acting. Errors belong to the
+current state: every successful transition and every `reset-to` clears them, so a last error is
+always still unresolved. Then, per episode,
 by state. Never skip a state; `advance` only moves one step.
 
 | state | what to do |

@@ -81,6 +81,7 @@ def test_plain_line_needs_no_source(script, sources):
 
 def test_gate1_blocked_by_unsourced(cfg, script):
     ep = Episode.create(cfg, "jio-400m", when=date(2026, 12, 7))
+    ep.advance("researched")
     lines_of(script)[0].pop("sources")
     (ep.folder / "script.json").write_text(json.dumps(script))
     (ep.folder / "sources.md").write_text((FIX / "sources.md").read_text())
@@ -95,6 +96,7 @@ def test_gate1_blocked_by_unsourced(cfg, script):
 
 def test_gate1_blocked_by_malformed_sources(cfg):
     ep = Episode.create(cfg, "jio-400m", when=date(2026, 12, 7))
+    ep.advance("researched")
     (ep.folder / "sources.md").write_text("- [S1] broken\n")
     with pytest.raises(EpisodeError, match="line 1"):
         ep.approve(1)

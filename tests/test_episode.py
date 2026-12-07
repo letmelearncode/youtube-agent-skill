@@ -250,3 +250,75 @@ def test_reset_clears_progress(cfg):
     ep.mark_progress("cues")
     ep.reset_to("proposed")
     assert Episode.load(cfg, "jio-400m").progress == []
+
+
+# -- R25: errors belong to the current state ------------------------------------
+def test_transition_clears_errors_and_status_shows_none(cfg, tmp_path, capsys):
+    ep = make(cfg)
+    to_state(ep, "rendered")
+    ep.fail("shorts", "meta/shorts.json is missing")
+    assert "last error (shorts)" in _status(cfg, tmp_path, capsys)
+    ep.advance("shorts_rendered")  # the re-run succeeded
+    assert Episode.load(cfg, "jio-400m")._d["errors"] == []
+    assert "last error" not in _status(cfg, tmp_path, capsys)
+
+
+def test_reset_clears_errors(cfg):
+    ep = make(cfg)
+    ep.advance("researched")
+    ep.fail("plan", "boom")
+    ep.reset_to("proposed")
+    assert Episode.load(cfg, "jio-400m")._d["errors"] == []
+
+
+def test_failed_transition_keeps_errors(cfg):
+    ep = make(cfg)
+    ep.advance("researched")
+    ep.fail("plan", "boom")
+    with pytest.raises(EpisodeError):
+        ep.advance("script_approved")  # gate 1 not approved
+    assert Episode.load(cfg, "jio-400m")._d["errors"][-1]["error"] == "boom"
+
+
+def _status(cfg, tmp_path, capsys) -> str:
+    conf = tmp_path / "c.toml"
+    conf.write_text(f'episodes_dir = "{cfg.episodes_dir}"\n')
+    capsys.readouterr()
+    assert main(["--config", str(conf), "status", "jio-400m"]) == 0
+    return capsys.readouterr().out
+
+
+# -- R26: a gate is approved only in the state right before it ------------------
+@pytest.mark.parametrize("gate,state", [(1, "researched"), (2, "scene_built"), (3, "shorts_rendered")])
+def test_approve_allowed_only_in_state_before_gate(cfg, gate, state):
+    ep = make(cfg)
+    to_state(ep, state)
+    ep.approve(gate)
+    assert str(gate) in Episode.load(cfg, "jio-400m")._d["approvals"]
+
+
+@pytest.mark.parametrize("gate,state,needed", [
+    (1, "proposed", "researched"),
+    (1, "script_approved", "researched"),
+    (2, "narrated", "scene_built"),
+    (2, "researched", "scene_built"),
+    (3, "rendered", "shorts_rendered"),
+    (3, "proposed", "shorts_rendered"),
+])
+def test_approve_refused_in_other_states(cfg, gate, state, needed):
+    ep = make(cfg)
+    to_state(ep, state)
+    before = dict(Episode.load(cfg, "jio-400m")._d["approvals"])
+    with pytest.raises(EpisodeError) as e:
+        ep.approve(gate)
+    assert state in str(e.value) and needed in str(e.value)
+    assert Episode.load(cfg, "jio-400m")._d["approvals"] == before
+
+
+def test_empty_script_cannot_prepay_gate_1(cfg):
+    ep = make(cfg)  # script.json is {"takes": []}: the sources check finds nothing
+    with pytest.raises(EpisodeError, match="researched"):
+        ep.approve(1)
+    ep.advance("researched")
+    with pytest.raises(EpisodeError, match="gate 1"):
+        ep.advance("script_approved")

@@ -1,7 +1,11 @@
 """Episode state machine: one folder per episode, state kept in state.json.
 
 States advance one step at a time; entering script_approved, look_approved or
-final_approved needs the matching human gate (1, 2, 3) approved first.
+final_approved needs the matching human gate (1, 2, 3) approved first, and a
+gate can only be approved in the state right before it (gate 1 at researched,
+gate 2 at scene_built, gate 3 at shorts_rendered). Recorded errors and
+sub-step progress belong to the current state: every successful transition
+and every reset-to clears both.
 
     python -m pipeline.episode new <slug> [--pipeline A]
     python -m pipeline.episode status <slug>
@@ -199,6 +203,7 @@ class Episode:
         self._d["state"] = to
         self._d["history"].append({"state": to, "at": now})
         self._d["progress"] = []
+        self._d["errors"] = []
         if to == "published" and not self._d.get("published_at"):
             self._d["published_at"] = now
 
@@ -209,6 +214,11 @@ class Episode:
     def approve(self, gate: int, note: str = "") -> None:
         if gate not in GATES.values():
             raise EpisodeError(f"unknown gate {gate!r}; gates are {sorted(GATES.values())}")
+        gated = next(s for s, g in GATES.items() if g == gate)
+        needed = STATES[STATES.index(gated) - 1]
+        if self.state != needed:
+            raise EpisodeError(f"gate {gate} can only be approved at {needed}; "
+                               f"{self._folder.name} is {self.state}")
         if gate == 1:
             from pipeline.sources import check_folder
             problems = check_folder(self._folder)
@@ -229,6 +239,7 @@ class Episode:
         self._d["state"] = state
         self._d["history"].append({"state": state, "at": _now(), "reset": True})
         self._d["progress"] = []
+        self._d["errors"] = []
         self._save()
 
     def set_voice(self, mode: str) -> None:
