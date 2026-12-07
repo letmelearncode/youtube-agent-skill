@@ -3,7 +3,7 @@
 The channel owner submits the form, from their own Google account. Claude drafted
 these documents and did not submit anything.
 
-> **Read first: the audit may not be needed.** Google's Quota and Compliance Audits guide says uploads from unverified projects are not restricted to private: public and unlisted uploads are allowed within the default quota with no audit. This contradicts the premise in spec 6a (a private lock on unaudited projects, from secondary sources). Before applying, the owner confirms the lock for real: after OAuth setup, make one real API upload as private (`python -m pipeline.youtube.upload --episode <slug> --live` needs `api_audited = true` in `config.toml`; set it temporarily for this test) and see whether it stays private and can be made public in Studio. An audit application that asks for no quota increase may be unnecessary. The `api_audited` gate in `upload.py` and spec 6a rests on the same unconfirmed premise.
+> **Read first: the audit may not be needed.** Google's Quota and Compliance Audits guide says uploads from unverified projects are not restricted to private: public and unlisted uploads are allowed within the default quota with no audit. This contradicts the premise in spec 6a (a private lock on unaudited projects, from secondary sources). Before applying, the owner confirms the lock for real. After OAuth setup, upload one short test clip through the API as private (for example via the API Explorer on the `videos.insert` reference page, or a tiny script; do not use `upload.py --live`, which needs `api_audited = true`, an episode in `ready_to_upload`, and records the video in episode state). Then try to make it public in Studio, and finally delete the test video. Whether it can be made public is the discriminating check, since an upload sent as private stays private either way. Leave `api_audited` as `false` throughout. An audit application that asks for no quota increase may be unnecessary. The `api_audited` gate in `upload.py` and spec 6a rests on the same unconfirmed premise.
 
 Files:
 - `form-answers.md`: answers, one section per form field.
@@ -24,7 +24,7 @@ Files:
 5. A working dry run: `python -m pipeline.youtube.upload --episode <slug>`.
 6. A public privacy-policy URL and a primary access URL (see the notes in `form-answers.md`), then submit the form.
 
-After approval, set `api_audited = true` in `config.toml`.
+Only after the audit is approved, or the lock is shown not to apply, set `api_audited = true` in `config.toml`; until then keep it `api_audited = false`.
 
 ## Placeholders to fill
 

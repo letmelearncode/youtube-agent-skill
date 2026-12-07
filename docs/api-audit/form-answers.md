@@ -26,7 +26,7 @@ Fill from the owner's own details: applying as an individual, `<your full legal 
 - Project numbers: 1 (`<project number>`).
 - Use case: uploading the owner's own videos to their own channel, and reading the owner's own channel data.
 - Requires users to sign in with a Google Account (OAuth 2.0): Yes, but only one user, the channel owner, using a Desktop OAuth client.
-- Expected API usage volume: about one to two uploads a week; a handful of read calls a week. Default quota is enough; no extra quota is wanted, only the audit (this is why uploads are not locked).
+- Expected API usage volume: about one to two uploads a week; a handful of read calls a week. Default quota is enough; no extra quota is wanted. (Owner: before submitting, make sure the reason for applying is confirmed; see the warning at the top of README.md.)
 - Quota details / total quota requested / justification: no increase beyond default quota is requested. Uploads for this project are private only, from a single-channel tool, at about one to two a week.
 - Screenshots and evidence (privacy policy, homepage, OAuth, upload screens): field names from the fetch. Supply the privacy page, the OAuth consent screen, a terminal capture of the dry run, and a Studio capture showing a private upload. There is no homepage.
 
