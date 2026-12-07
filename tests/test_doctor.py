@@ -65,3 +65,16 @@ def test_main_exit_code(cfg, monkeypatch, capsys):
     assert doctor.main([]) == 1  # plugin etc. missing in tmp cfg
     out = capsys.readouterr().out
     assert "plugin" in out and "FAIL" in out
+
+
+def test_pipeline_python_missing_venv(cfg, monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "PIPELINE_VENV_PYTHON", tmp_path / "nope" / "python")
+    assert by_name(cfg)["pipeline_python"].ok is False
+
+
+def test_pipeline_python_present_venv(cfg, monkeypatch, tmp_path):
+    py = tmp_path / "venv" / "python"
+    py.parent.mkdir()
+    py.write_text("")
+    monkeypatch.setattr(doctor, "PIPELINE_VENV_PYTHON", py)
+    assert by_name(cfg)["pipeline_python"].ok is True

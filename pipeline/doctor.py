@@ -59,8 +59,7 @@ def _disk_check(cfg: Config) -> Check:
 
 def checks(cfg: Config) -> list[Check]:
     config_file = cfg.config_dir / "config.toml"
-    pipeline_python_ok = Path(sys.executable).is_file() or \
-        PIPELINE_VENV_PYTHON.expanduser().is_file()
+    pipeline_python_ok = PIPELINE_VENV_PYTHON.expanduser().is_file()
     return [
         Check("ffmpeg", shutil.which("ffmpeg") is not None, "brew install ffmpeg"),
         Check("plugin", (cfg.plugin_dir / "scripts").is_dir(),
