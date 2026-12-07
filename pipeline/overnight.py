@@ -2,9 +2,12 @@
 
 For every episode in `packaged`, runs the cinematic-film scripts in order
 (cues, sfx, mix, render, burn, captions), then the thumbnail, then advances
-the episode to `rendered`. Each finished sub-step is recorded in state.json
-("progress"), so a re-run resumes where a failed run stopped. A failure is
-recorded on the episode, the queue moves on, and the exit code is 1.
+the episode to `rendered`. Then, for each `rendered` episode (just finished or
+left from an earlier run), renders its Shorts from meta/shorts.json and advances
+to `shorts_rendered`. Each finished sub-step and Short is recorded in state.json
+("progress"), so a re-run resumes where a failed run stopped. A failure (a
+missing or invalid meta/shorts.json included) is recorded on the episode, the
+queue moves on, and the exit code is 1.
 
     python -m pipeline.overnight [--episode SLUG] [--dry-run] [--config PATH]
 
@@ -23,6 +26,7 @@ from pipeline.config import Config, load_config
 from pipeline.episode import Episode, EpisodeError
 from pipeline.film import Runner, default_runner, film_cmd
 from pipeline.package import thumbnail
+from pipeline.shorts import render as shorts_render
 
 THUMBNAIL = "thumbnail"
 _RAW = "out/film_raw.mp4"
@@ -82,6 +86,16 @@ def run_episode(ep: Episode, cfg: Config, runner: Runner = default_runner) -> No
         raise
 
 
+def run_shorts(ep: Episode, cfg: Config, runner: Runner = default_runner) -> None:
+    """Render the Shorts of one rendered episode and advance it; on error record it and re-raise."""
+    try:
+        shorts_render.render_all(ep, cfg, runner)
+        ep.advance("shorts_rendered")
+    except Exception as e:
+        ep.fail("shorts", str(e))
+        raise
+
+
 def _print_plan(ep: Episode, cfg: Config) -> None:
     print(f"{ep.folder.name}:")
     for step, command in _plan(ep, cfg):
@@ -130,8 +144,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"WARNING skipping unreadable episode: {ep}")
             failed = True
             continue
-        if ep.state != "packaged":
+        if ep.state not in ("packaged", "rendered"):
             print(f"skip {ep.folder.name}: {ep.state}")
+            continue
+        if args.dry_run and ep.state == "rendered":
+            print(f"skip {ep.folder.name}: rendered (Shorts: python -m pipeline.shorts.render "
+                  f"--episode {ep.folder.name} --dry-run)")
             continue
         if args.dry_run:
             try:
@@ -140,9 +158,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{ep.folder.name}: {e}")
                 failed = True
             continue
-        print(f"render {ep.folder.name}")
         try:
-            run_episode(ep, cfg, runner=default_runner)
+            if ep.state == "packaged":
+                print(f"render {ep.folder.name}")
+                run_episode(ep, cfg, runner=default_runner)
+            if ep.state == "rendered":
+                print(f"shorts {ep.folder.name}")
+                run_shorts(ep, cfg, runner=default_runner)
         except Exception as e:
             print(f"FAILED {ep.folder.name}: {e}")
             failed = True
