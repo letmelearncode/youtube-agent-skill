@@ -27,7 +27,7 @@ Fill from the owner's own details: applying as an individual, `<your full legal 
 - Use case: uploading the owner's own videos to their own channel, and reading the owner's own channel data.
 - Requires users to sign in with a Google Account (OAuth 2.0): Yes, but only one user, the channel owner, using a Desktop OAuth client.
 - Expected API usage volume: about one to two uploads a week; a handful of read calls a week. Default quota is enough; no extra quota is wanted, only the audit (this is why uploads are not locked).
-- Quota details / total quota requested / justification: no increase beyond default; the audit is wanted because the spec (section 6a, from secondary sources; confirm on YouTube's help page) says unaudited projects created after 28 July 2020 have `videos.insert` uploads locked as private. Note that the Quota and Compliance Audits guide itself says an audit is what gates quota above the default.
+- Quota details / total quota requested / justification: no increase beyond default quota is requested. Uploads for this project are private only, from a single-channel tool, at about one to two a week.
 - Screenshots and evidence (privacy policy, homepage, OAuth, upload screens): field names from the fetch. Supply the privacy page, the OAuth consent screen, a terminal capture of the dry run, and a Studio capture showing a private upload. There is no homepage.
 
 ### What the tool does (use for any free-text "describe how you use the API")
@@ -45,10 +45,10 @@ It uploads each finished episode as **private only**. The privacy status is hard
 Honesty note on `youtube.force-ssl`: it is broader than `youtube.upload` (it manages the account's videos and captions). It is requested because `captions.insert` is documented as requiring it (or a partner scope); I did not re-fetch that reference page today, so confirm it before submitting. If captions are uploaded by hand instead, drop the scope from `auth.SCOPES` and from this form. Likewise, if the Analytics feature is not built before submission, say it is planned rather than in use.
 
 ### Data stored
-Only the OAuth token, at `~/.config/yt-pipeline/token.json` on the owner's local disk, file mode 0600 (written atomically so it is never wider). Analytics reports, when built, are local markdown files in the episode folder. Nothing is sent to any third party; there is no server, database or cloud storage. No third-party users, no public app.
+All on the owner's local disk, in `~/.config/yt-pipeline/` unless `config_dir` is set otherwise: the OAuth token (`token.json`, mode 0600, written atomically so it is never wider), the Desktop OAuth client file (`client_secret.json`), and local settings (`config.toml`). Each episode's local `state.json` holds the uploaded video id and, once public, a published timestamp. Analytics reports, when built, are local markdown files in the episode folder. Nothing is sent to any third party; there is no server, database or cloud storage. No third-party users, no public app.
 
 ### Deletion and revocation
-Delete `~/.config/yt-pipeline/` and revoke the app at https://myaccount.google.com/permissions. Details in `privacy-and-data.md`.
+Revoke the app at https://myaccount.google.com/permissions first, then delete `token.json` and `client_secret.json` from the config directory. Details in `privacy-and-data.md`.
 
 ### Terms acknowledgments
 The "Required agreement and acknowledgement" items are for the owner to read and tick personally.
