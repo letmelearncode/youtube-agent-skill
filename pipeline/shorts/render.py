@@ -33,6 +33,7 @@ from pipeline.film import Runner, default_runner, film_cmd
 MODE = "native"
 
 MIN_LEN, MAX_LEN = 15.0, 60.0
+EPS = 1e-6  # float slack: 16.4 - 1.4 is 14.999999999999998, not 15
 HOOK_SECONDS = 2.0
 FALLBACK_FONT = Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")
 _MIX = "audio/mix.m4a"
@@ -53,11 +54,11 @@ def validate_spans(spans: list[dict], film_len: float) -> list[str]:
                 problems.append(f"short {n}: t1 {t1:g} must be after t0 {t0:g} (limit: t0 < t1)")
             else:
                 length = t1 - t0
-                if length < MIN_LEN:
+                if length < MIN_LEN - EPS:
                     problems.append(f"short {n}: {length:g} s is too short (limit: at least {MIN_LEN:g} s)")
-                if length > MAX_LEN:
+                if length > MAX_LEN + EPS:
                     problems.append(f"short {n}: {length:g} s is too long (limit: at most {MAX_LEN:g} s)")
-            if t1 > film_len:
+            if t1 > film_len + EPS:
                 problems.append(f"short {n}: t1 {t1:g} is past the end of the film "
                                 f"(limit: t1 <= {film_len:g} s)")
         if not isinstance(hook, str) or not hook.strip():

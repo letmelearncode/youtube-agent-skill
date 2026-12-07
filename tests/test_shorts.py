@@ -38,6 +38,22 @@ def test_valid_spans_have_no_problems():
     assert validate_spans([_span(0, 15), _span(40, 100), _span(10, 70)], FILM_LEN) == []
 
 
+def test_exact_limits_survive_float_error():
+    # 16.4 - 1.4 == 14.999999999999998 and 60.7 - 0.7 == 60.00000000000001 in floats
+    assert validate_spans([_span(1.4, 16.4), _span(0.7, 60.7)], 100.0) == []
+    assert validate_spans([_span(0.1, 15.1), _span(0.3, 60.3)], 100.0) == []
+
+
+def test_span_ending_exactly_at_film_length():
+    assert validate_spans([_span(0.7, 60.7)], 60.7) == []
+    assert validate_spans([_span(40.1, 55.1)], 55.1) == []
+    assert any("past the end" in p for p in validate_spans([_span(0.7, 60.7)], 60.6))
+
+
+def test_just_outside_limits_still_rejected():
+    assert validate_spans([_span(0, 14.99)], 100.0) and validate_spans([_span(0, 60.01)], 100.0)
+
+
 def test_span_too_short():
     [msg] = validate_spans([_span(10, 24.9)], FILM_LEN)
     assert "short 1" in msg and "at least 15" in msg
