@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from pipeline import overnight
-from pipeline.episode import Episode
+from pipeline.episode import Episode, EpisodeError
 from pipeline.overnight import render_size, run_episode
 
 SCRIPTS = ("render.py", "build_sfx.py", "mix_soundtrack.py", "burn_captions.py")
@@ -160,3 +160,31 @@ def test_reexecs_under_caffeinate(cfg, monkeypatch):
     assert got["f"] == "caffeinate"
     assert got["argv"][:5] == ["caffeinate", "-i", overnight.sys.executable, "-m", "pipeline.overnight"]
     assert got["env"]["YTP_CAFFEINATED"] == "1"
+
+
+def test_run_episode_refuses_non_packaged(cfg, thumbs):
+    ep = _packaged(cfg)
+    ep._d["state"] = "rendered"
+    ep._save()
+    calls = []
+    with pytest.raises(EpisodeError, match="rendered"):
+        run_episode(ep, cfg, runner=calls.append)
+    assert calls == [] and thumbs == []
+    assert Episode.load(cfg, ep.folder.name)._d["errors"] == []
+
+
+def test_corrupt_folder_does_not_stop_queue(cfg, thumbs, monkeypatch):
+    good = _packaged(cfg, "bbb-good")
+    bad = cfg.episodes_dir / "2026-W50-aaa-corrupt"
+    bad.mkdir(parents=True)
+    (bad / "state.json").write_text("{not json")
+    monkeypatch.setattr(overnight, "default_runner", lambda c: None)
+    assert overnight.main(["--config", _conf(cfg)]) == 1
+    assert Episode.load(cfg, good.folder.name).state == "rendered"
+
+
+def test_explicit_corrupt_episode_exits_2(cfg):
+    bad = cfg.episodes_dir / "2026-W50-aaa-corrupt"
+    bad.mkdir(parents=True)
+    (bad / "state.json").write_text("{not json")
+    assert overnight.main(["--config", _conf(cfg), "--episode", "aaa-corrupt"]) == 2

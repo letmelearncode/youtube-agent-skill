@@ -61,6 +61,8 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
 
 def run_episode(ep: Episode, cfg: Config, runner: Runner = default_runner) -> None:
     """Run the remaining sub-steps of one packaged episode; on error record it and re-raise."""
+    if ep.state != "packaged":
+        raise EpisodeError(f"{ep.folder.name} is {ep.state}, not packaged; refusing to render")
     step = "plan"
     try:
         plan = _plan(ep, cfg)
@@ -88,13 +90,20 @@ def _print_plan(ep: Episode, cfg: Config) -> None:
         print(f"  [{step}]{done} {line}")
 
 
-def _episodes(cfg: Config, only: str | None) -> list[Episode]:
+def _episodes(cfg: Config, only: str | None) -> list[Episode | EpisodeError]:
+    """Episodes to consider; with no `only`, a bad folder yields its EpisodeError instead of raising."""
     if only:
         return [Episode.load(cfg, only)]
     if not cfg.episodes_dir.is_dir():
         return []
-    return [Episode.load(cfg, str(f)) for f in sorted(cfg.episodes_dir.iterdir())
-            if (f / "state.json").exists()]
+    found: list[Episode | EpisodeError] = []
+    for f in sorted(cfg.episodes_dir.iterdir()):
+        if (f / "state.json").exists():
+            try:
+                found.append(Episode.load(cfg, str(f)))
+            except EpisodeError as e:
+                found.append(e)
+    return found
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -117,6 +126,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     failed = False
     for ep in episodes:
+        if isinstance(ep, EpisodeError):
+            print(f"WARNING skipping unreadable episode: {ep}")
+            failed = True
+            continue
         if ep.state != "packaged":
             print(f"skip {ep.folder.name}: {ep.state}")
             continue
