@@ -103,6 +103,40 @@ def test_auth_error_logs_one_line_and_exits_zero(cfg, monkeypatch):
     assert line.split(" ", 1)[1] == "auth error: no token; run: python -m pipeline.youtube.auth"
 
 
+def test_template_parses_with_placeholders():
+    data = plistlib.loads(TEMPLATE.read_bytes())
+    assert data["ProgramArguments"] == ["__PYTHON__", "-m", "pipeline.daily"]
+    assert data["WorkingDirectory"] == "__REPO__"
+
+
+def test_non_auth_error_logs_and_exits_zero(cfg, monkeypatch):
+    class RefreshError(Exception):
+        pass
+    monkeypatch.setattr(daily, "load_config", lambda p=None: cfg)
+
+    def fail(c):
+        raise RefreshError("token revoked\nby user")
+    monkeypatch.setattr(daily.auth, "youtube", fail)
+    assert daily.main([]) == 0
+    (line,) = (cfg.config_dir / "daily.log").read_text().splitlines()
+    assert line.split(" ", 1)[1] == "auth error: token revoked by user"
+
+
+def test_non_utf8_state_is_error_and_others_continue(cfg):
+    b = _ep(cfg, "b", "uploaded_private")
+    bad = cfg.episodes_dir / "a-bad"
+    bad.mkdir()
+    (bad / "state.json").write_bytes(b"\xff\xfe\x00bad")
+    with patch("pipeline.daily.status.check", return_value=False):
+        assert daily.run(cfg, Mock(), Mock(), NOW) == {"a-bad": "error", b.folder.name: "waiting"}
+
+
+def test_naive_now_is_treated_as_utc(cfg):
+    a = _ep(cfg, "a", "published", hours_ago=100)
+    with patch("pipeline.daily.retention.report", return_value=Path("r.md")):
+        assert daily.run(cfg, Mock(), Mock(), NOW.replace(tzinfo=None)) == {a.folder.name: "analysed"}
+
+
 def test_filled_plist_parses_with_right_arguments(tmp_path):
     repo = tmp_path / "My Repo & Co"
     home = tmp_path / "home"

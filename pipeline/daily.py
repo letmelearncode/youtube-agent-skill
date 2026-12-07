@@ -19,7 +19,6 @@ Install the schedule (this job never writes ~/Library or runs launchctl):
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ytpipeline.daily.plist
 """
 import argparse
-import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -43,7 +42,7 @@ def _episodes(cfg: Config) -> list[Episode | tuple[str, Exception]]:
         if (f / "state.json").exists():
             try:
                 found.append(Episode.load(cfg, str(f)))
-            except EpisodeError as e:
+            except (EpisodeError, OSError, ValueError) as e:  # ValueError covers UnicodeDecodeError
                 found.append((f.name, e))
     return found
 
@@ -60,6 +59,8 @@ def _handle(ep: Episode, cfg: Config, yt, analytics, now: datetime) -> str | Non
 
 def run_logged(cfg: Config, yt, analytics, now: datetime) -> list[tuple[str, str, str]]:
     """(slug, outcome, message) per listed episode."""
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
     results: list[tuple[str, str, str]] = []
     for ep in _episodes(cfg):
         if isinstance(ep, tuple):
@@ -68,7 +69,7 @@ def run_logged(cfg: Config, yt, analytics, now: datetime) -> list[tuple[str, str
         try:
             outcome = _handle(ep, cfg, yt, analytics, now)
         except Exception as e:  # one bad episode must not stop the rest
-            results.append((ep.folder.name, "error", " ".join(str(e).split()) or type(e).__name__))
+            results.append((ep.folder.name, "error", _one_line(e)))
             continue
         if outcome:
             results.append((ep.folder.name, outcome, ""))
@@ -86,23 +87,23 @@ def _log(cfg: Config, lines: list[str]) -> None:
         f.writelines(line + "\n" for line in lines)
 
 
+def _one_line(e: Exception) -> str:
+    return " ".join(str(e).split()) or type(e).__name__
+
+
 def _stamp(now: datetime) -> str:
     return now.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
 def render_plist(python: Path | None = None, repo: Path | None = None,
                  home: Path | None = None) -> str:
-    """The template with placeholders filled (XML-escaped); the install comment is dropped.
-
-    The comment holds a literal double hyphen, which strict XML parsers reject
-    inside comments, so the filled copy omits it.
-    """
+    """The template with placeholders filled (XML-escaped)."""
     values = {
         "__PYTHON__": python or DEFAULT_PYTHON.expanduser(),
         "__REPO__": repo or Path(__file__).resolve().parents[1],
         "__HOME__": home or Path.home(),
     }
-    text = re.sub(r"<!--.*?-->\n", "", PLIST_TEMPLATE.read_text(), flags=re.S)
+    text = PLIST_TEMPLATE.read_text()
     for key, value in values.items():
         text = text.replace(key, escape(str(value)))
     return text
@@ -121,12 +122,18 @@ def main(argv: list[str] | None = None) -> int:
     now = datetime.now(timezone.utc)
     try:
         yt, analytics = auth.youtube(cfg), auth.analytics(cfg)
-    except auth.AuthError as e:
-        _log(cfg, [f"{_stamp(now)} auth error: {e}"])
+    except Exception as e:  # AuthError, RefreshError, offline, corrupt token: never crash
+        _log(cfg, [f"{_stamp(now)} auth error: {_one_line(e)}"])
         return 0
-    lines = [" ".join(filter(None, (_stamp(now), slug, outcome, msg)))
-             for slug, outcome, msg in run_logged(cfg, yt, analytics, now)]
-    _log(cfg, lines)
+    try:
+        lines = [" ".join(filter(None, (_stamp(now), slug, outcome, msg)))
+                 for slug, outcome, msg in run_logged(cfg, yt, analytics, now)]
+        _log(cfg, lines)
+    except Exception as e:
+        try:
+            _log(cfg, [f"{_stamp(now)} - error {_one_line(e)}"])
+        except Exception:
+            pass  # nowhere left to report; launchd.log has stderr
     return 0
 
 
