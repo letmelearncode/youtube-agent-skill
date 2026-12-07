@@ -10,6 +10,7 @@ import pytest
 from pipeline.episode import Episode, EpisodeError
 from pipeline.youtube import auth, retention
 
+_real_duration = retention.duration
 FIX = Path(__file__).parent / "fixtures"
 TOOL = Path(__file__).resolve().parent.parent / "skills" / "yt-retention" / "retention.py"
 
@@ -32,7 +33,7 @@ def _published(cfg):
 
 
 @pytest.fixture(autouse=True)
-def no_ffprobe(monkeypatch):
+def fake_duration(monkeypatch):
     monkeypatch.setattr(retention, "duration", lambda p: 600.0)
 
 
@@ -163,3 +164,66 @@ def test_cli_success(cfg, monkeypatch, capsys):
     monkeypatch.setattr(auth, "analytics", lambda c: _client(_fixture()))
     assert retention.main(["--episode", ep.folder.name]) == 0
     assert "analysed" in capsys.readouterr().out
+
+
+def test_duration_none_for_missing_file(tmp_path):
+    assert _real_duration(tmp_path / "nope.mp4") is None
+
+
+def test_duration_none_when_ffprobe_fails(tmp_path, monkeypatch):
+    f = tmp_path / "final.mp4"
+    f.write_bytes(b"x")
+
+    def boom(cmd, **kw):
+        raise subprocess.CalledProcessError(1, cmd)
+    monkeypatch.setattr(retention.subprocess, "run", boom)
+    assert _real_duration(f) is None
+
+
+def test_duration_none_when_output_unparseable(tmp_path, monkeypatch):
+    f = tmp_path / "final.mp4"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(retention.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(
+        cmd, 0, stdout="N/A\n", stderr=""))
+    assert _real_duration(f) is None
+
+
+def test_duration_parses_ffprobe_output(tmp_path, monkeypatch):
+    f = tmp_path / "final.mp4"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(retention.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(
+        cmd, 0, stdout="612.5\n", stderr=""))
+    assert _real_duration(f) == 612.5
+
+
+def test_unreadable_duration_raises_and_does_not_advance(cfg, monkeypatch):
+    monkeypatch.setattr(retention, "duration", lambda p: None)
+    ep = _published(cfg)
+    with pytest.raises(EpisodeError, match="cannot read duration"):
+        retention.report(ep, cfg, _client(_fixture()))
+    assert ep.state == "published"
+    assert not any((ep.folder / "reports").iterdir())
+
+
+def _http_error(status):
+    from googleapiclient.errors import HttpError
+    return HttpError(Mock(status=status, reason="nope"), b'{"error": "nope"}')
+
+
+def test_api_http_error_becomes_episode_error(cfg):
+    ep = _published(cfg)
+    client = Mock()
+    client.reports.return_value.query.return_value.execute.side_effect = _http_error(404)
+    with pytest.raises(EpisodeError, match="HTTP 404"):
+        retention.report(ep, cfg, client)
+    assert ep.state == "published"
+
+
+def test_cli_api_error_exits_2(cfg, monkeypatch, capsys):
+    ep = _published(cfg)
+    client = Mock()
+    client.reports.return_value.query.return_value.execute.side_effect = _http_error(403)
+    monkeypatch.setattr(retention, "load_config", lambda p=None: cfg)
+    monkeypatch.setattr(auth, "analytics", lambda c: client)
+    assert retention.main(["--episode", ep.folder.name]) == 2
+    assert "HTTP 403" in capsys.readouterr().out

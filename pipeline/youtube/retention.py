@@ -28,9 +28,14 @@ X_COL, Y_COL = "elapsedVideoTimeRatio", "audienceWatchRatio"
 
 def fetch(video_id: str, start: date, end: date, client) -> list[tuple[float, float]]:
     """(position %, still-watching %) rows; audienceWatchRatio may exceed 100 (rewatches)."""
-    resp = client.reports().query(
-        ids="channel==MINE", startDate=start.isoformat(), endDate=end.isoformat(),
-        metrics=Y_COL, dimensions=X_COL, filters=f"video=={video_id}").execute()
+    from googleapiclient.errors import HttpError
+    try:
+        resp = client.reports().query(
+            ids="channel==MINE", startDate=start.isoformat(), endDate=end.isoformat(),
+            metrics=Y_COL, dimensions=X_COL, filters=f"video=={video_id}").execute()
+    except HttpError as e:
+        raise EpisodeError(f"YouTube Analytics request for {video_id} failed "
+                           f"(HTTP {e.resp.status}): {e}") from None
     names = [h.get("name") for h in resp.get("columnHeaders") or []]
     xi, yi = (names.index(X_COL), names.index(Y_COL)) if {X_COL, Y_COL} <= set(names) else (0, 1)
     return [(row[xi] * 100, row[yi] * 100) for row in resp.get("rows") or []]
@@ -56,10 +61,9 @@ def duration(video: Path) -> float | None:
         return None
 
 
-def _run_tool(csv_path: Path, secs: float | None, srt: Path | None, as_json: bool) -> str:
+def _run_tool(csv_path: Path, secs: float, srt: Path | None, as_json: bool) -> str:
     cmd = [sys.executable, str(TOOL), str(csv_path)]    # csv first: the tool takes the first bare arg
-    if secs:
-        cmd += ["--duration", str(secs)]
+    cmd += ["--duration", str(secs)]
     if srt:
         cmd += ["--transcript", str(srt)]
     if as_json:
@@ -81,11 +85,15 @@ def report(ep: Episode, cfg: Config, client) -> Path | None:
     rows = fetch(ep.video_id, ep.published_at.astimezone(timezone.utc).date(), today, client)
     if len(rows) < MIN_POINTS:
         return None
+    final = ep.folder / "out" / "final.mp4"
+    secs = duration(final)
+    if secs is None:
+        raise EpisodeError(f"cannot read duration of {final} (missing file or ffprobe failed); "
+                           "the report needs it to place cliffs in the transcript")
     reports = ep.folder / "reports"
     reports.mkdir(exist_ok=True)
     csv_path = reports / "retention.csv"
     write_csv(rows, csv_path)
-    secs = duration(ep.folder / "out" / "final.mp4")
     srt = ep.folder / "out" / "captions.srt"
     srt = srt if srt.is_file() else None
     as_json = _run_tool(csv_path, secs, srt, True)
