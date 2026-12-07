@@ -203,6 +203,11 @@ class Episode:
     def approve(self, gate: int, note: str = "") -> None:
         if gate not in GATES.values():
             raise EpisodeError(f"unknown gate {gate!r}; gates are {sorted(GATES.values())}")
+        if gate == 1:
+            from pipeline.sources import check_folder
+            problems = check_folder(self._folder)
+            if problems:
+                raise EpisodeError("gate 1 blocked, sources check failed:\n" + "\n".join(problems))
         self._d["approvals"][str(gate)] = {"at": _now(), "note": note}
         self._save()
 

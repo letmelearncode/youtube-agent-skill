@@ -1,0 +1,13 @@
+{
+  "title": "Jio at 400 million",
+  "takes": [
+    {
+      "take": "T01_open",
+      "lines": [
+        {"id": 1, "text": "In 2016 a phone company gave away the internet.", "spoken": "In twenty sixteen a phone company gave away the internet.", "hero": "2016", "typed": "2016", "sources": ["S1"]},
+        {"id": 2, "text": "Nobody believed it would last.", "spoken": "Nobody believed it would last.", "hero": "", "typed": ""},
+        {"id": 3, "text": "Rivals lost customers by the million.", "spoken": "Rivals lost customers by the million.", "hero": "", "typed": "", "claim": true, "sources": ["S2", "S3"]}
+      ]
+    }
+  ]
+}
