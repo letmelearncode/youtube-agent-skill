@@ -67,8 +67,8 @@ def test_command_order(cfg, thumbs):
                              "--audio", "audio/mix.m4a"]
     burn, srt = calls[4], calls[5]
     assert burn[-6:] == ["--video", "out/film_raw.mp4", "--audio", "audio/mix.m4a",
-                         "--out", str(out / "final.mp4")]
-    assert srt[-3:] == ["--srt-only", "--out", str(out / "captions.srt")]
+                         "--out", "../out/final.mp4"]
+    assert srt[-3:] == ["--srt-only", "--out", "../out/captions.srt"]
     assert out.is_dir()
     assert thumbs == [ep.folder.name]
     assert ep.state == "rendered"

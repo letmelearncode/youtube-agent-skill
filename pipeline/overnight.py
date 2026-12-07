@@ -41,10 +41,10 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
     """Ordered (step name, command) pairs; the thumbnail step has command None.
 
     Plugin scripts resolve relative paths against --project (film/), so the
-    film-local files stay relative and the outputs in <episode>/out/ are absolute.
+    film-local files stay relative. The two burn_captions.py calls get "../out/..." paths: that
+    script crashes on an absolute --out (it calls .parent on a str), so the path stays relative.
     """
     project = ep.folder.resolve() / "film"
-    out = ep.folder.resolve() / "out"
     scores = sorted((project / "audio").glob("score.*"))
     music = ["--music", f"audio/{scores[0].name}"] if scores else []
 
@@ -57,8 +57,8 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
         ("mix", cmd("mix_soundtrack.py", *music)),
         ("render", cmd("render.py", "--size", render_size(), "--out", _RAW, "--audio", _MIX)),
         ("burn", cmd("burn_captions.py", "--video", _RAW, "--audio", _MIX,
-                     "--out", str(out / "final.mp4"))),
-        ("captions", cmd("burn_captions.py", "--srt-only", "--out", str(out / "captions.srt"))),
+                     "--out", "../out/final.mp4")),
+        ("captions", cmd("burn_captions.py", "--srt-only", "--out", "../out/captions.srt")),
         (THUMBNAIL, None),
     ]
 

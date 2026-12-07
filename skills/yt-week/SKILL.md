@@ -245,11 +245,11 @@ $PY -m pipeline.episode advance <slug> look_approved
 ## 8. Package, shorts, overnight (`look_approved`)
 
 Everything that needs Claude happens now, before the overnight run. Make a draft SRT for the
-transcript tools (the real captions are built overnight). The `--out` path is absolute because
-relative paths resolve against `film/`, not the repo root:
+transcript tools (the real captions are built overnight). Give `--out` as a path relative to
+`film/`: `burn_captions.py` crashes on an absolute `--out`:
 
 ```bash
-$CPY $PLUGIN/scripts/burn_captions.py --project <ep>/film --srt-only --out "$PWD/<ep>/reports/draft.srt"
+$CPY $PLUGIN/scripts/burn_captions.py --project <ep>/film --srt-only --out ../reports/draft.srt
 ```
 
 | skill | writes |
