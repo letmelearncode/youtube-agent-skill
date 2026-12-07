@@ -116,3 +116,31 @@ def test_cli_exit_codes(cfg, script, capsys):
     lines_of(script)[0]["sources"] = ["S1"]
     (ep.folder / "script.json").write_text(json.dumps(script))
     assert main(["--episode", "jio-400m", "--config", str(cfgfile)]) == 0
+
+
+# -- R27: on-screen (typed) and spoken numbers need a source too ---------------
+@pytest.mark.parametrize("field,value", [("typed", "$2.1B RAISED"), ("spoken", "It raised 2.1 billion.")])
+def test_number_in_typed_or_spoken_needs_source(script, sources, field, value):
+    line = lines_of(script)[1]          # "Nobody believed it would last.": no digit, no claim
+    line[field] = value
+    problems = unsourced_lines(script, sources)
+    assert [i for i, _ in problems] == [2]
+    assert field in problems[0][1]
+    line["sources"] = ["S1"]
+    assert unsourced_lines(script, sources) == []
+
+
+def test_number_in_hero_is_not_checked(script, sources):
+    lines_of(script)[1]["hero"] = "2016"
+    assert unsourced_lines(script, sources) == []
+
+
+def test_typed_number_blocks_gate1(cfg, script):
+    ep = Episode.create(cfg, "jio-400m", when=date(2026, 12, 7))
+    ep.advance("researched")
+    lines_of(script)[1].update(text="Money poured in.", typed="$2.1B RAISED")
+    (ep.folder / "script.json").write_text(json.dumps(script))
+    (ep.folder / "sources.md").write_text((FIX / "sources.md").read_text())
+    with pytest.raises(EpisodeError, match="line 2"):
+        ep.approve(1)
+    assert "1" not in Episode.load(cfg, ep.folder.name)._d["approvals"]

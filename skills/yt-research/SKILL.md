@@ -73,13 +73,16 @@ do not exist yet, stop after section 2 and hand back; the marking runs once they
  "claim": true, "sources": ["S2", "S3"]}
 ```
 
-- A line needs `sources` when its `text` contains a digit **or** it has `"claim": true`. Set
+- A line needs `sources` when its `text`, `spoken` or `typed` contains a digit **or** it has
+  `"claim": true`. `typed` is the on-screen text the viewer reads ("$2.1B RAISED"), so a figure
+  there needs a source as much as one in the narration. `hero` is not checked. Set
   `"claim": true` on every factual statement that has no digit in it (who did what, what caused
   what, rankings, "first", "largest").
 - `sources` is a list of ids that exist in sources.md, even for one id.
 - Opinion, framing and transitions need neither. Do not mark them to be safe: the owner reads the
   marks at Gate 1.
-- A number in `spoken` ("twenty sixteen") is not checked, `text` is. Keep both in agreement.
+- A number spelled out in words ("twenty sixteen") has no digit, so the check cannot see it; keep
+  `text`, `spoken` and `typed` in agreement so the digit form in `text` carries the source.
 - Quote only words that were really written or said. A recreated document is labelled a recreation.
 
 ## 4. Run the check, and fix until it exits 0

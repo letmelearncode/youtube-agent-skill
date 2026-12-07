@@ -4,8 +4,9 @@ sources.md holds one source per line:
 
     - [S3] Reliance Jio Q4 FY17 results | https://... | accessed 2026-12-07
 
-A script line needs sources when its text contains a digit or it has
-"claim": true; it cites them as "sources": ["S3"]. Malformed sources.md lines
+A script line needs sources when its "text", "spoken" or "typed" (the
+on-screen words) contains a digit, or it has "claim": true; it cites them as
+"sources": ["S3"]. "hero" is a stage direction and is not checked. Malformed sources.md lines
 and unknown or missing ids are reported, never skipped.
 
     python -m pipeline.sources --episode <slug>
@@ -21,6 +22,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+NUMBER_FIELDS = ("text", "spoken", "typed")
 _SOURCE_RE = re.compile(
     r"^- \[(?P<id>[^\]\s]+)\]\s+(?P<title>.+?)\s*\|\s*(?P<url>https?://\S+)\s*\|\s*"
     r"accessed\s+(?P<accessed>\d{4}-\d{2}-\d{2})\s*$")
@@ -71,9 +73,11 @@ def unsourced_lines(script: dict, sources: dict[str, Source]) -> list[tuple[int,
             if not isinstance(cited, list):
                 problems.append((line.get("id"), '"sources" must be a list like ["S1"]'))
                 continue
-            needs = bool(line.get("claim")) or any(c.isdigit() for c in line.get("text", ""))
-            if needs and not cited:
-                why = 'marked "claim": true' if line.get("claim") else "contains a number"
+            numbered = [f for f in NUMBER_FIELDS
+                        if any(c.isdigit() for c in str(line.get(f) or ""))]
+            if (line.get("claim") or numbered) and not cited:
+                why = ('marked "claim": true' if line.get("claim")
+                       else f"has a number in {', '.join(numbered)}")
                 problems.append((line.get("id"), f"{why} but cites no source"))
             unknown = [s for s in cited if s not in sources]
             if unknown:
