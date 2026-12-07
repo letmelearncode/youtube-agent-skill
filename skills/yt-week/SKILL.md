@@ -173,12 +173,13 @@ synthetic-content disclosure on upload, and generate the takes:
 
 ```bash
 $PY -m pipeline.episode voice <slug> clone
-$PY -m pipeline.voice.clone --episode <slug>                  # arrives in Task 14: not built yet
+$PY -m pipeline.voice.clone --episode <slug>                
 ```
 
-`pipeline.voice.clone` is a forward reference: until Task 14 lands the module does not exist, so say
-so and ask the owner to record instead. It needs the ElevenLabs key; `doctor` reports it. Then run
-`split_takes.py` and `build_narration.py` as above. If the owner records after all:
+`pipeline.voice.clone` needs the ElevenLabs key; `doctor` reports it. Then run
+`split_takes.py` and `build_narration.py` as above. After the clone takes, `split_takes.py` may flag
+too few pauses: re-run the clone or use `audio/overrides.json`, and never mix in an owner take.
+If the owner records after all:
 `$PY -m pipeline.episode voice <slug> owner`.
 
 When `audio/timing.json` exists: `$PY -m pipeline.episode advance <slug> narrated`.
