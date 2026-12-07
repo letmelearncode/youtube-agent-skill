@@ -153,3 +153,16 @@ def test_scopes_verbatim():
         "https://www.googleapis.com/auth/youtube.readonly",
         "https://www.googleapis.com/auth/yt-analytics.readonly",
         "https://www.googleapis.com/auth/youtube.force-ssl"]
+
+
+def test_live_refused_end_to_end_with_string_false_in_config_file(cfg, tmp_path):
+    from pipeline.config import load_config
+    conf = tmp_path / "config.toml"
+    conf.write_text('api_audited = "false"\n')
+    loaded = load_config(conf)
+    loaded.episodes_dir, loaded.config_dir = cfg.episodes_dir, cfg.config_dir
+    ep = _ready(loaded)
+    client = _client()
+    with pytest.raises(EpisodeError, match="until the audit is approved"):
+        upload.run(ep, loaded, live=True, client=client)
+    assert client.mock_calls == []

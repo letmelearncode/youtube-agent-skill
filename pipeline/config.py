@@ -43,7 +43,7 @@ def load_config(path: Path | None = None) -> Config:
         plugin_dir=p("plugin_dir", DEFAULT_PLUGIN_DIR),
         cinematic_python=p("cinematic_python", DEFAULT_CINEMATIC_PYTHON),
         config_dir=p("config_dir", DEFAULT_CONFIG_DIR),
-        api_audited=bool(data.get("api_audited", False)),
+        api_audited=data.get("api_audited") is True,  # only a real TOML true enables live upload
         elevenlabs_voice_id=data.get("elevenlabs_voice_id"),
         channel_credit_line=str(data.get("channel_credit_line", "")),
     )
