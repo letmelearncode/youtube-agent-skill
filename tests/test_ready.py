@@ -89,7 +89,8 @@ def test_checklist_synthetic_line(cfg, voice, expected):
     text = path.read_text()
     assert f"Altered or synthetic content: {expected}" in text
     assert "Made for kids: No" in text and "Visibility: Private" in text
-    assert "python -m pipeline.episode link <url>" in text
+    assert f"python -m pipeline.episode link {path.parent.name} <url>" in text
+    assert "Category: Education (27)" in text
     assert "Jio at 400M" in text and CHAPTERS in text and "jio, telecom" in text
 
 
@@ -111,3 +112,15 @@ def test_main_advances_state(cfg, tmp_path, monkeypatch):
     assert ready.main(["--config", str(cfg_file), "--episode", "jio-400m"]) == 0
     assert (ep.folder / "UPLOAD.md").is_file()
     assert Episode.load(cfg, "jio-400m").state == "ready_to_upload"
+
+
+@pytest.mark.parametrize("rel", ["meta/title.txt", "meta/description.md", "meta/chapters.txt",
+                                 "meta/tags.txt", "film/credits.md"])
+def test_empty_text_file_rejected(cfg, rel):
+    ep = _full(cfg, **{rel: ""})
+    assert any("empty file" in p and rel in p for p in ready.validate(ep))
+
+
+def test_empty_chapters_fire_chapter_rules(cfg):
+    problems = ready.validate(_full(cfg, **{"meta/chapters.txt": ""}))
+    assert any("0:00" in p for p in problems) and any("at least 3" in p for p in problems)

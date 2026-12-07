@@ -18,6 +18,8 @@ from pipeline.episode import Episode, EpisodeError
 
 REQUIRED = ("out/final.mp4", "out/thumbnail.jpg", "out/captions.srt", "meta/title.txt",
             "meta/description.md", "meta/chapters.txt", "meta/tags.txt", "film/credits.md")
+TEXT_FILES = ("meta/title.txt", "meta/description.md", "meta/chapters.txt",
+              "meta/tags.txt", "film/credits.md")
 MAX_TITLE = 100
 MAX_DESC_BYTES = 5000
 MAX_TAG_CHARS = 500
@@ -53,6 +55,10 @@ def _chapter_problems(lines: list[str]) -> list[str]:
 
 def validate(ep: Episode) -> list[str]:
     problems = [f"missing file: {rel}" for rel in REQUIRED if not (ep.folder / rel).is_file()]
+    for rel in TEXT_FILES:
+        f = ep.folder / rel
+        if f.is_file() and not f.read_text().strip():
+            problems.append(f"empty file: {rel}")
     title = ep.meta("title.txt")
     if len(title) > MAX_TITLE:
         problems.append(f"title is {len(title)} characters; limit is {MAX_TITLE}")
@@ -61,10 +67,9 @@ def validate(ep: Episode) -> list[str]:
     if size > MAX_DESC_BYTES:
         problems.append(f"description is {size} bytes; limit is {MAX_DESC_BYTES}")
     chapters = ep.meta("chapters.txt")
-    if chapters:
-        problems += _chapter_problems(chapters.splitlines())
-        if chapters not in desc:
-            problems.append("description does not contain the chapters block (meta/chapters.txt)")
+    problems += _chapter_problems(chapters.splitlines())
+    if chapters and chapters not in desc:
+        problems.append("description does not contain the chapters block (meta/chapters.txt)")
     credits_path = ep.folder / "film" / "credits.md"
     credits = credits_path.read_text().strip() if credits_path.is_file() else ""
     if credits and credits not in desc:
@@ -87,10 +92,11 @@ def write_checklist(ep: Episode) -> Path:
         f"## Description (paste as is)\n\n```\n{ep.meta('description.md')}\n```\n\n"
         f"## Tags\n\n{', '.join(ep.meta_lines('tags.txt'))}\n\n"
         f"## Settings\n\n"
+        f"- Category: Education (27)\n"
         f"- Altered or synthetic content: {synthetic}\n"
         f"- Made for kids: No\n"
         f"- Visibility: Private\n\n"
-        f"After upload: `python -m pipeline.episode link <url>`\n")
+        f"After upload: `python -m pipeline.episode link {ep.folder.name} <url>`\n")
     return out
 
 
