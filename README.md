@@ -94,8 +94,8 @@ python3 -m venv ~/.venvs/yt-pipeline && ~/.venvs/yt-pipeline/bin/pip install -r 
 
 # per episode (normally driven by /yt-week, all runnable by hand)
 python -m pipeline.episode new jio-400m --pipeline A              # creates episodes/2026-W50-jio-400m/
-python -m pipeline.episode status jio-400m                        # state, next step, gate waiting
-python -m pipeline.voice.clone --episode jio-400m                 # fallback narration (planned, not built yet)
+python -m pipeline.episode status jio-400m                        # state, voice, look, video_id, approvals, last error
+python -m pipeline.voice.clone --episode jio-400m                 # clone-week fallback narration into film/audio/takes/
 python -m pipeline.overnight [--dry-run]                          # render queue for packaged episodes (see below)
 python -m pipeline.shorts.render --episode jio-400m               # 9:16 renders of the chosen spans
 python -m pipeline.youtube.upload --episode jio-400m              # dry run; --live needs api_audited = true

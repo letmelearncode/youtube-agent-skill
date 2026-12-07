@@ -31,7 +31,7 @@ Fill from the owner's own details: applying as an individual, `<your full legal 
 - Screenshots and evidence (privacy policy, homepage, OAuth, upload screens): field names from the fetch. Supply the privacy page, the OAuth consent screen, a terminal capture of the dry run, and a Studio capture showing a private upload. There is no homepage.
 
 ### What the tool does (use for any free-text "describe how you use the API")
-It uploads each finished episode as **private only**. The privacy status is hard-coded to `private` in `pipeline/youtube/upload.py` and is not a parameter. It never publishes. The owner reviews the video and publishes by hand in YouTube Studio. When the cloned voice is used, the upload sets the synthetic-media disclosure (`containsSyntheticMedia`). It sets made-for-kids to false. A separate check (`status.py`) reads only the privacy status of the owner's own uploaded video, to notice when the owner has made it public. A planned feature reads retention (`audienceWatchRatio` by `elapsedVideoTimeRatio`) for the owner's own videos and saves a markdown report on the owner's disk.
+It uploads each finished episode as **private only**. The privacy status is hard-coded to `private` in `pipeline/youtube/upload.py` and is not a parameter. It never publishes. The owner reviews the video and publishes by hand in YouTube Studio. When the cloned voice is used, the upload sets the synthetic-media disclosure (`containsSyntheticMedia`). It sets made-for-kids to false. A separate check (`status.py`) reads only the privacy status of the owner's own uploaded video, to notice when the owner has made it public. A daily job (`retention.py`) reads retention (`audienceWatchRatio` by `elapsedVideoTimeRatio`) for the owner's own published videos and saves the report files on the owner's disk.
 
 ### Scopes requested (one line each, matching `auth.SCOPES`)
 
@@ -39,10 +39,10 @@ It uploads each finished episode as **private only**. The privacy status is hard
 |---|---|
 | `https://www.googleapis.com/auth/youtube.upload` | `videos.insert` (private upload, resumable) and `thumbnails.set` for the owner's own video. |
 | `https://www.googleapis.com/auth/youtube.readonly` | `videos.list` with `part=status`, to read the privacy status of the owner's own uploaded video (`status.py`). |
-| `https://www.googleapis.com/auth/yt-analytics.readonly` | Planned (Task 10, not yet built): YouTube Analytics API retention report for the owner's own videos. |
+| `https://www.googleapis.com/auth/yt-analytics.readonly` | `reports().query` in `retention.py`: the YouTube Analytics API retention curve for the owner's own published videos. |
 | `https://www.googleapis.com/auth/youtube.force-ssl` | Used only for `captions.insert`, to attach the English caption file to the uploaded video. Nothing else in the code needs it. |
 
-Honesty note on `youtube.force-ssl`: it is broader than `youtube.upload` (it manages the account's videos and captions). It is requested because `captions.insert` is documented as requiring it (or a partner scope); I did not re-fetch that reference page today, so confirm it before submitting. If captions are uploaded by hand instead, drop the scope from `auth.SCOPES` and from this form. Likewise, if the Analytics feature is not built before submission, say it is planned rather than in use.
+Honesty note on `youtube.force-ssl`: it is broader than `youtube.upload` (it manages the account's videos and captions). It is requested because `captions.insert` is documented as requiring it (or a partner scope); I did not re-fetch that reference page today, so confirm it before submitting. If captions are uploaded by hand instead, drop the scope from `auth.SCOPES` and from this form.
 
 ### Data stored
 All on the owner's local disk, in `~/.config/yt-pipeline/` unless `config_dir` is set otherwise: the OAuth token (`token.json`, mode 0600, written atomically so it is never wider), the Desktop OAuth client file (`client_secret.json`), and local settings (`config.toml`). Each episode's local `state.json` holds the uploaded video id and, once public, a published timestamp. Analytics reports, when built, are local markdown files in the episode folder. Nothing is sent to any third party; there is no server, database or cloud storage. No third-party users, no public app.

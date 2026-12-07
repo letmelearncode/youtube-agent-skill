@@ -35,4 +35,4 @@ Only after the audit is approved, or the lock is shown not to apply, set `api_au
 
 ## Status of the code described
 
-Built: auth, private upload (`upload.py`), published check (`status.py`). Planned (Task 10, not built): retention pull via the Analytics API (`audienceWatchRatio` by `elapsedVideoTimeRatio`, owner's own videos), which is what `yt-analytics.readonly` is for.
+Built: auth, private upload (`upload.py`), published check (`status.py`) and the retention pull via the Analytics API (`retention.py`, run by the daily job: `audienceWatchRatio` by `elapsedVideoTimeRatio`, owner's own videos), which is what `yt-analytics.readonly` is for.

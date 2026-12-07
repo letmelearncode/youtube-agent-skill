@@ -6,7 +6,7 @@ This tool ("yt-pipeline") uses YouTube API Services. It is a command-line tool r
 
 ## Data read
 - The owner's own channel only. The privacy status of the owner's own uploaded videos.
-- Planned: retention data (`audienceWatchRatio` by `elapsedVideoTimeRatio`) for the owner's own videos, from the YouTube Analytics API.
+- Retention data (`audienceWatchRatio` by `elapsedVideoTimeRatio`) for the owner's own videos, from the YouTube Analytics API, read once per published video about 72 hours after publication.
 
 ## Data written
 - Uploads of the owner's own videos as private, their thumbnail and caption file, with the synthetic-media disclosure set when a cloned voice is used. The tool never makes a video public; the owner does that by hand in YouTube Studio.
@@ -16,7 +16,7 @@ This tool ("yt-pipeline") uses YouTube API Services. It is a command-line tool r
 - Desktop OAuth client file: `client_secret.json`, same directory.
 - Local settings: `config.toml`, same directory.
 - Episode `state.json` files: the uploaded video id and, once public, a published timestamp.
-- Analytics reports (planned): markdown files in the owner's local episode folder.
+- Analytics reports: `reports/retention.csv`, `retention.json` and `retention.txt` in the owner's local episode folder.
 - Nothing is uploaded elsewhere, shared, sold, or used for advertising. No cookies or tracking.
 
 ## Retention
@@ -27,7 +27,7 @@ This tool ("yt-pipeline") uses YouTube API Services. It is a command-line tool r
 Do these in this order:
 1. Revoke access at https://myaccount.google.com/permissions (Google security settings).
 2. Delete `token.json` and `client_secret.json` from the config directory (default `~/.config/yt-pipeline/`; use the `config_dir` from `config.toml` if one is set). Warning: the same folder also holds `config.toml` and any other keys the owner kept there (for example a text-to-speech API key); delete the whole folder only if those are not wanted.
-3. Delete the video id and published timestamp from each episode's `state.json`, and any saved analytics markdown, if wanted.
+3. Delete the video id and published timestamp from each episode's `state.json`, and any saved analytics reports (`reports/retention.*`), if wanted.
 Deleting local files does not remove anything from YouTube.
 
 ## Scopes
