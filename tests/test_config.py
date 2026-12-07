@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from pipeline.config import load_config
 
 
@@ -42,3 +44,26 @@ def test_api_audited_true_is_true(tmp_path):
 
 def test_api_audited_integer_one_is_false(tmp_path):
     assert _audited(tmp_path, "1") is False
+
+
+def _conf(tmp_path, text):
+    p = tmp_path / "config.toml"
+    p.write_text(text)
+    return load_config(p)
+
+
+def test_timeout_defaults(tmp_path):
+    cfg = _conf(tmp_path, "")
+    assert cfg.render_timeout_minutes == 360 and cfg.step_timeout_minutes == 30
+
+
+def test_timeouts_read_from_toml(tmp_path):
+    cfg = _conf(tmp_path, "render_timeout_minutes = 600\nstep_timeout_minutes = 12.5\n")
+    assert cfg.render_timeout_minutes == 600 and cfg.step_timeout_minutes == 12.5
+
+
+@pytest.mark.parametrize("literal", ['"6h"', "0", "-5", "true", "nan", "inf"])
+def test_bad_timeout_falls_back_to_default(tmp_path, capsys, literal):
+    cfg = _conf(tmp_path, f"render_timeout_minutes = {literal}\nstep_timeout_minutes = {literal}\n")
+    assert cfg.render_timeout_minutes == 360 and cfg.step_timeout_minutes == 30
+    assert "render_timeout_minutes" in capsys.readouterr().err

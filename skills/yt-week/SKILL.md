@@ -299,7 +299,10 @@ $PY -m pipeline.overnight                    # run in the background; it re-exec
 Start `$PY -m pipeline.overnight` as a background task so the session can end. It renders, mixes,
 burns captions, makes `out/thumbnail.jpg`, advances each episode to `rendered`, then renders its
 Shorts and advances to `shorts_rendered`. A failure is recorded in the episode's `status`; re-running
-resumes at the failed step. Tell the owner: render takes about an hour per ten minutes of film.
+resumes at the failed step. It first checks that `prep_assets.py` has prepared `film/` (fails at
+`preflight` otherwise: run the command it prints, after any change to `photos.json`), and it kills
+any step that runs past its limit (render 6 h, other steps 30 min; `render_timeout_minutes` and
+`step_timeout_minutes` in config.toml). A timeout is almost always a missing image: probe the scene. Tell the owner: render takes about an hour per ten minutes of film.
 
 ## 9. Gate 3 and hand-off (next session: `shorts_rendered`)
 

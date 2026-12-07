@@ -96,6 +96,7 @@ python3 -m venv ~/.venvs/yt-pipeline && ~/.venvs/yt-pipeline/bin/pip install -r 
 python -m pipeline.episode new jio-400m --pipeline A              # creates episodes/2026-W50-jio-400m/
 python -m pipeline.episode status jio-400m                        # state, next step, gate waiting
 python -m pipeline.voice.clone --episode jio-400m                 # fallback narration (planned, not built yet)
+python -m pipeline.overnight [--dry-run]                          # render queue for packaged episodes (see below)
 python -m pipeline.shorts.render --episode jio-400m               # 9:16 renders of the chosen spans
 python -m pipeline.youtube.upload --episode jio-400m              # dry run; --live needs api_audited = true
 python -m pipeline.youtube.retention --episode jio-400m           # pulls retention, runs retention.py
@@ -105,6 +106,12 @@ python -m pipeline.youtube.retention --episode jio-400m           # pulls retent
 ```
 
 Run `python -m pipeline.<module> --help` for any of them.
+
+The overnight queue refuses an episode whose `film/` has not been through `prep_assets.py`, and
+runs every plugin command under a time limit, killing the whole process group when it runs over:
+the full render gets `render_timeout_minutes` (default 360), every other step
+`step_timeout_minutes` (default 30). Set either in `~/.config/yt-pipeline/config.toml`. A refused
+or timed-out episode is recorded in its `status` and the queue moves on to the next one.
 
 ### The weekly rhythm
 

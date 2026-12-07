@@ -4,9 +4,16 @@ Reads ~/.config/yt-pipeline/config.toml (override with a path argument).
 A missing file yields the defaults below with api_audited=False. Any key may
 be set in the file; "~" in path values is expanded.
 
+Overnight time limits, in minutes: render_timeout_minutes (the full-film
+render, default 360) and step_timeout_minutes (every other plugin step, each
+Short and the thumbnail probe included, default 30). A value that is not a
+positive finite number is ignored with a warning on stderr.
+
     from pipeline.config import load_config
     cfg = load_config()
 """
+import math
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +24,8 @@ DEFAULT_PLUGIN_DIR = Path(
 )
 DEFAULT_CINEMATIC_PYTHON = Path("~/claude-folder/.venv-cinematic/bin/python")
 REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_RENDER_TIMEOUT_MINUTES = 360.0
+DEFAULT_STEP_TIMEOUT_MINUTES = 30.0
 
 
 @dataclass
@@ -28,6 +37,19 @@ class Config:
     api_audited: bool
     elevenlabs_voice_id: str | None
     channel_credit_line: str
+    render_timeout_minutes: float = DEFAULT_RENDER_TIMEOUT_MINUTES
+    step_timeout_minutes: float = DEFAULT_STEP_TIMEOUT_MINUTES
+
+
+def _minutes(data: dict, key: str, default: float) -> float:
+    """A positive finite number of minutes from the file, else the default (bools and strings too)."""
+    value = data.get(key, default)
+    if isinstance(value, (int, float)) and not isinstance(value, bool) \
+            and math.isfinite(value) and value > 0:
+        return float(value)
+    print(f"config: {key} = {value!r} is not a positive number of minutes; using {default:g}",
+          file=sys.stderr)
+    return default
 
 
 def load_config(path: Path | None = None) -> Config:
@@ -46,4 +68,7 @@ def load_config(path: Path | None = None) -> Config:
         api_audited=data.get("api_audited") is True,  # only a real TOML true enables live upload
         elevenlabs_voice_id=data.get("elevenlabs_voice_id"),
         channel_credit_line=str(data.get("channel_credit_line", "")),
+        render_timeout_minutes=_minutes(data, "render_timeout_minutes",
+                                        DEFAULT_RENDER_TIMEOUT_MINUTES),
+        step_timeout_minutes=_minutes(data, "step_timeout_minutes", DEFAULT_STEP_TIMEOUT_MINUTES),
     )
