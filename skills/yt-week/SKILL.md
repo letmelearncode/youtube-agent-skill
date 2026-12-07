@@ -173,7 +173,7 @@ synthetic-content disclosure on upload, and generate the takes:
 
 ```bash
 $PY -m pipeline.episode voice <slug> clone
-$PY -m pipeline.voice.clone --episode <slug>                
+$PY -m pipeline.voice.clone --episode <slug>
 ```
 
 `pipeline.voice.clone` needs the ElevenLabs key; `doctor` reports it. Then run
