@@ -4,10 +4,10 @@ Reads meta/shorts.json, a list of {"t0": s, "t1": s, "hook": text} written by
 /yt-shorts. Every span must be 15-60 s long and lie inside the film
 (0 <= t0 < t1 <= film/audio/timing.json "total_duration"); all spans are
 validated before anything renders. Each Short is rendered with the plugin's
-render.py (1080x1920) to out/shorts/shortN_raw.mp4, then one ffmpeg pass burns
-the hook text centred for the first 2 s and writes out/shorts/shortN.mp4.
+render.py (1080x1920) to out/shorts/shortN_raw.mp4, then one ffmpeg pass overlays
+the hook card (a Pillow-drawn PNG, no drawtext needed) centred for the first 2 s and writes out/shorts/shortN.mp4.
 Finished Shorts are recorded in state.json progress ("short1", ...), so a
-re-run resumes. Needs an ffmpeg built with the drawtext filter (freetype).
+re-run resumes.
 
     python -m pipeline.shorts.render --episode SLUG [--dry-run] [--config PATH]
 
@@ -16,10 +16,12 @@ or WxH swapped when env YTP_TEST_SIZE=WxH is set.
 """
 import argparse
 import json
+import math
 import shlex
 import sys
-import textwrap
 from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
 
 from pipeline.config import Config, load_config
 from pipeline.episode import Episode, EpisodeError
@@ -99,56 +101,65 @@ def _swap(size: str) -> str:
     return f"{h}x{w}"
 
 
-def _filter_path(path: Path) -> str:
-    """A path as a drawtext option value: escape the filtergraph specials \\ : ' and quote it."""
-    escaped = str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
-    return f"'{escaped}'"
-
-
-def _font(ep: Episode) -> Path:
+def _font_path(ep: Episode) -> Path:
     fonts = sorted((ep.folder / "film" / "fonts").glob("*.[ot]tf"))
     return fonts[0] if fonts else FALLBACK_FONT
 
 
-def _drawtext(font: Path, textfile: Path, width: int) -> str:
-    """Hook card filter: centred, first HOOK_SECONDS only.
+def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont, max_w: int) -> list[str]:
+    """Greedy word wrap so every line is at most max_w pixels wide (a single long word stays whole)."""
+    lines: list[str] = []
+    for word in text.split():
+        trial = f"{lines[-1]} {word}" if lines else word
+        if lines and draw.textlength(trial, font=font) <= max_w:
+            lines[-1] = trial
+        else:
+            lines.append(word)
+    return lines
 
-    The text comes from a file with expansion=none, so colons, quotes, backslashes
-    and percent signs in the hook need no escaping.
-    """
-    size = max(width // 14, 12)
-    return (f"drawtext=fontfile={_filter_path(font)}:textfile={_filter_path(textfile)}:expansion=none"
-            f":fontsize={size}:fontcolor=white:borderw={max(size // 14, 1)}:bordercolor=black"
-            f":line_spacing={size // 4}:x=(w-text_w)/2:y=(h-text_h)/2"
-            f":enable='lt(t,{HOOK_SECONDS:g})'")
 
-
-def _write_hook(hook: str, path: Path, width: int) -> None:
-    per_line = max(width // 40, 8)  # ~ characters that fit across the card at fontsize width/14
-    path.write_text("\n".join(textwrap.wrap(hook.strip(), per_line)) + "\n")
+def write_hook_card(hook: str, font_path: Path, frame_w: int, out: Path) -> None:
+    """Hook text as a transparent RGBA PNG, white with a black outline, at most 90% of frame_w wide."""
+    max_w = int(frame_w * 0.9)
+    draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    size = max(frame_w // 12, 12)
+    while True:
+        font = ImageFont.truetype(str(font_path), size)
+        stroke = max(size // 12, 1)
+        lines = _wrap(draw, hook.strip(), font, max_w - 2 * stroke)
+        if size <= 12 or all(draw.textlength(ln, font=font) <= max_w - 2 * stroke for ln in lines):
+            break
+        size -= 4  # a single word too wide even on its own line: shrink
+    text = "\n".join(lines)
+    left, top, right, bottom = draw.multiline_textbbox((0, 0), text, font=font, stroke_width=stroke,
+                                                       spacing=size // 4, align="center")
+    img = Image.new("RGBA", (min(math.ceil(right - left), max_w) + 2, math.ceil(bottom - top) + 2), (0, 0, 0, 0))
+    ImageDraw.Draw(img).multiline_text((1 - left, 1 - top), text, font=font, fill="white", stroke_width=stroke,
+                                       stroke_fill="black", spacing=size // 4, align="center")
+    img.save(out)
 
 
 def _commands(ep: Episode, cfg: Config, n: int, span: dict) -> list[list[str]]:
     """The render.py command and the ffmpeg hook pass for short number n."""
     project = ep.folder.resolve() / "film"
     shorts = ep.folder.resolve() / "out" / "shorts"
-    raw, final, hook_txt = shorts / f"short{n}_raw.mp4", shorts / f"short{n}.mp4", shorts / f"short{n}_hook.txt"
+    raw, final, card = shorts / f"short{n}_raw.mp4", shorts / f"short{n}.mp4", shorts / f"short{n}_hook.png"
     vw, vh = (int(v) for v in vertical_size().split("x"))
     size = vertical_size() if MODE == "native" else _landscape_size()
     render = film_cmd(cfg, "render.py", project,
                       "--t0", f"{span['t0']:g}", "--t1", f"{span['t1']:g}",
                       "--size", size, "--out", str(raw), "--audio", _MIX)
-    card = _drawtext(_font(ep), hook_txt, vw)
-    ffmpeg = ["ffmpeg", "-y", "-v", "error", "-i", str(raw)]
+    burn = f"overlay=(W-w)/2:(H-h)/2:enable='lt(t,{HOOK_SECONDS:g})'"
     if MODE == "native":
-        ffmpeg += ["-vf", card, "-map", "0:v", "-map", "0:a?"]
+        graph = f"[0:v][1:v]{burn}[v]"
     else:
         graph = (f"[0:v]split[a][b];"
                  f"[a]scale={vw}:{vh}:force_original_aspect_ratio=increase,crop={vw}:{vh},boxblur=30:5[bg];"
                  f"[b]scale={vw}:-2[fg];"
-                 f"[bg][fg]overlay=(W-w)/2:(H-h)/2,{card}[v]")
-        ffmpeg += ["-filter_complex", graph, "-map", "[v]", "-map", "0:a?"]
-    ffmpeg += ["-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy", str(final)]
+                 f"[bg][fg]overlay=(W-w)/2:(H-h)/2[base];[base][1:v]{burn}[v]")
+    ffmpeg = ["ffmpeg", "-y", "-v", "error", "-i", str(raw), "-i", str(card),
+              "-filter_complex", graph, "-map", "[v]", "-map", "0:a?",
+              "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy", str(final)]
     return [render, ffmpeg]
 
 
@@ -170,7 +181,7 @@ def render_all(ep: Episode, cfg: Config, runner: Runner = default_runner) -> lis
         outputs.append(final)
         if f"short{n}" in ep.progress and final.is_file():
             continue
-        _write_hook(span["hook"], shorts / f"short{n}_hook.txt", width)
+        write_hook_card(span["hook"], _font_path(ep), width, shorts / f"short{n}_hook.png")
         for command in _commands(ep, cfg, n, span):
             runner(command)
         (shorts / f"short{n}_raw.mp4").unlink(missing_ok=True)

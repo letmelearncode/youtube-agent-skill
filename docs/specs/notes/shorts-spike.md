@@ -41,5 +41,5 @@ for the first 2 s. If a real episode's wide elements (maps, photo walls) clip ba
 ## Environment finding
 
 The local Homebrew ffmpeg (9.0.1) is built without freetype, so the `drawtext` filter does not
-exist (`ffmpeg -filters | grep drawtext` is empty). The hook pass needs an ffmpeg with drawtext;
-`tests/test_shorts.py::test_ffmpeg_burns_hook_with_colon_and_quote` runs the real burn when one is present.
+exist. The hook card therefore does not use it (ruling R12): it is drawn with Pillow into a
+transparent PNG and burned with ffmpeg `overlay` (`enable='lt(t,2)'`), which every build has.

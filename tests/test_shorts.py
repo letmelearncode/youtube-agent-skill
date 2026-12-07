@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from pipeline.episode import Episode, EpisodeError
 from pipeline.shorts import render
@@ -110,7 +111,7 @@ def test_native_commands(cfg, monkeypatch):
     f1 = calls[1]
     assert f1[0] == "ffmpeg" and f1[f1.index("-i") + 1] == str(shorts / "short1_raw.mp4")
     assert f1[-1] == str(shorts / "short1.mp4")
-    assert "-filter_complex" not in f1 and "boxblur" not in " ".join(f1)
+    assert "boxblur" not in " ".join(f1) and "split" not in " ".join(f1)
     assert calls[2][calls[2].index("--t0") + 1] == "40"
     assert ep.progress == ["short1", "short2"]
 
@@ -123,7 +124,7 @@ def test_crop_commands(cfg, monkeypatch):
     r, f = calls
     assert r[r.index("--size") + 1] == "1920x1080"
     graph = f[f.index("-filter_complex") + 1]
-    for part in ("split", "scale=1080:1920", "boxblur", "overlay=(W-w)/2:(H-h)/2", "drawtext", "lt(t,2)"):
+    for part in ("split", "scale=1080:1920", "boxblur", "overlay=(W-w)/2:(H-h)/2", "[1:v]", "lt(t,2)"):
         assert part in graph
     assert f[f.index("-map") + 1] == "[v]"
 
@@ -132,34 +133,41 @@ def test_hook_card_two_seconds(cfg):
     ep = _episode(cfg, [_span()])
     calls = []
     render_all(ep, cfg, runner=calls.append)
-    vf = calls[1][calls[1].index("-vf") + 1]
-    assert "enable='lt(t,2)'" in vf
-    assert "x=(w-text_w)/2" in vf and "y=(h-text_h)/2" in vf
+    f = calls[1]
+    shorts = ep.folder.resolve() / "out" / "shorts"
+    assert [f[i + 1] for i, a in enumerate(f) if a == "-i"] == [str(shorts / "short1_raw.mp4"),
+                                                                 str(shorts / "short1_hook.png")]
+    graph = f[f.index("-filter_complex") + 1]
+    assert graph == "[0:v][1:v]overlay=(W-w)/2:(H-h)/2:enable='lt(t,2)'[v]"
+    assert f[f.index("-c:a") + 1] == "copy" and "drawtext" not in " ".join(f)
 
 
-def test_hook_text_is_passed_by_file_unescaped(cfg):
-    hook = "It's 100%: C:\\temp isn't free"
+def test_hook_png_has_alpha_and_fits_frame(cfg):
+    hook = "It's 100%: why Jio's 400M users don't leave, and what C:\\temp has to do with it"
     ep = _episode(cfg, [_span(hook=hook)])
-    calls = []
-    render_all(ep, cfg, runner=calls.append)
-    vf = calls[1][calls[1].index("-vf") + 1]
-    assert "expansion=none" in vf and hook not in vf
-    textfile = ep.folder.resolve() / "out" / "shorts" / "short1_hook.txt"
-    assert "".join(textfile.read_text().split()) == "".join(hook.split())
-    assert f"textfile='{textfile}'" in vf
+    render_all(ep, cfg, runner=lambda c: None)
+    with Image.open(ep.folder / "out" / "shorts" / "short1_hook.png") as img:
+        assert img.mode == "RGBA"
+        assert img.width <= 1080 * 0.9 + 2 and img.height > 0
+        alpha = img.getchannel("A")
+        assert alpha.getextrema()[0] == 0 and alpha.getextrema()[1] == 255  # transparent bg, opaque text
+
+
+def test_hook_png_scales_with_test_size(cfg, monkeypatch):
+    monkeypatch.setenv("YTP_TEST_SIZE", "320x180")
+    ep = _episode(cfg, [_span(hook="Short hook: it's here")])
+    render_all(ep, cfg, runner=lambda c: None)
+    with Image.open(ep.folder / "out" / "shorts" / "short1_hook.png") as img:
+        assert img.width <= 180
 
 
 def test_font_prefers_project_fonts(cfg):
     ep = _episode(cfg, [_span()])
-    calls = []
-    render_all(ep, cfg, runner=calls.append)
-    assert str(render.FALLBACK_FONT) in calls[1][calls[1].index("-vf") + 1]
+    assert render._font_path(ep) == render.FALLBACK_FONT
     fonts = ep.folder / "film" / "fonts"
     fonts.mkdir()
     (fonts / "title.ttf").write_text("")
-    calls.clear()
-    render_all(ep, cfg, runner=calls.append)
-    assert str(fonts.resolve() / "title.ttf") in calls[1][calls[1].index("-vf") + 1]
+    assert render._font_path(ep) == fonts / "title.ttf"
 
 
 def test_resume_skips_finished_shorts(cfg):
@@ -201,22 +209,25 @@ def test_cli_dry_run_prints_commands(cfg, capsys, monkeypatch):
     assert render.main(["--episode", "nope", "--config", str(conf)]) == 1
 
 
-def _has_drawtext() -> bool:
-    if not shutil.which("ffmpeg"):
-        return False
-    out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
-    return " drawtext " in out
-
-
-@pytest.mark.skipif(not _has_drawtext(), reason="ffmpeg has no drawtext filter (needs freetype)")
-def test_ffmpeg_burns_hook_with_colon_and_quote(cfg, tmp_path):
-    hook = "It's 100%: don't blink"
-    ep = _episode(cfg, [_span(hook=hook)])
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_ffmpeg_overlays_hook_for_two_seconds(cfg):
+    ep = _episode(cfg, [_span(hook="It's 100%: don't blink")])
     calls = []
     render_all(ep, cfg, runner=calls.append)
     shorts = ep.folder.resolve() / "out" / "shorts"
-    raw = shorts / "short1_raw.mp4"
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=360x640:d=3:r=10",
-                    "-pix_fmt", "yuv420p", str(raw)], check=True)
+    raw, final = shorts / "short1_raw.mp4", shorts / "short1.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=1080x1920:d=3:r=10",
+                    "-f", "lavfi", "-i", "sine=d=3", "-shortest", "-pix_fmt", "yuv420p", str(raw)], check=True)
     subprocess.run(calls[1], check=True)
-    assert (shorts / "short1.mp4").stat().st_size > 0
+    assert final.stat().st_size > 0
+    frames = {}
+    for t in (1.0, 2.5):
+        png = shorts / f"f{t}.png"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(t), "-i", str(final), "-frames:v", "1", str(png)],
+                       check=True)
+        with Image.open(png) as im:
+            frames[t] = im.convert("RGB").getcolors(maxcolors=1 << 20)
+    assert len(frames[1.0]) > 1 and len(frames[2.5]) < len(frames[1.0])  # card visible at 1 s, gone at 2.5 s
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0",
+                            str(final)], capture_output=True, text=True).stdout
+    assert "audio" in probe
