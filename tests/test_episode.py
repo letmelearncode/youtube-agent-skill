@@ -226,3 +226,27 @@ def test_cli_error_exits_2(cfg, tmp_path, capsys):
         main(["--config", str(conf), "status", "ghost"])
     assert e.value.code == 2
     assert "ghost" in capsys.readouterr().out
+
+
+def test_progress_defaults_empty_and_persists(cfg):
+    ep = make(cfg)
+    assert ep.progress == []
+    ep.mark_progress("cues")
+    ep.mark_progress("sfx")
+    assert Episode.load(cfg, "jio-400m").progress == ["cues", "sfx"]
+
+
+def test_transition_clears_progress(cfg):
+    ep = make(cfg)
+    ep.mark_progress("cues")
+    ep.advance("researched")
+    assert ep.progress == []
+    assert Episode.load(cfg, "jio-400m").progress == []
+
+
+def test_reset_clears_progress(cfg):
+    ep = make(cfg)
+    ep.advance("researched")
+    ep.mark_progress("cues")
+    ep.reset_to("proposed")
+    assert Episode.load(cfg, "jio-400m").progress == []

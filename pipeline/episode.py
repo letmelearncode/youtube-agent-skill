@@ -173,6 +173,11 @@ class Episode:
         raw = self._d.get("published_at")
         return datetime.fromisoformat(raw) if raw else None
 
+    @property
+    def progress(self) -> list[str]:
+        """Names of sub-steps finished in the current state (cleared on every transition)."""
+        return list(self._d.get("progress", []))
+
     # -- transitions --------------------------------------------------------
     def _save(self) -> None:
         _atomic_write(self._folder / "state.json", json.dumps(self._d, indent=2) + "\n")
@@ -193,6 +198,7 @@ class Episode:
         now = _now()
         self._d["state"] = to
         self._d["history"].append({"state": to, "at": now})
+        self._d["progress"] = []
         if to == "published" and not self._d.get("published_at"):
             self._d["published_at"] = now
 
@@ -222,6 +228,7 @@ class Episode:
                 self._d["approvals"].pop(str(gate), None)
         self._d["state"] = state
         self._d["history"].append({"state": state, "at": _now(), "reset": True})
+        self._d["progress"] = []
         self._save()
 
     def set_voice(self, mode: str) -> None:
@@ -244,6 +251,10 @@ class Episode:
             self._enter("uploaded_private")
         self._save()
         return vid
+
+    def mark_progress(self, step: str) -> None:
+        self._d.setdefault("progress", []).append(step)
+        self._save()
 
     def fail(self, step: str, error: str) -> None:
         self._d["errors"].append({"step": step, "error": error, "at": _now()})

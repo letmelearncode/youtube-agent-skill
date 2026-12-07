@@ -1,0 +1,162 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from pipeline import overnight
+from pipeline.episode import Episode
+from pipeline.overnight import render_size, run_episode
+
+SCRIPTS = ("render.py", "build_sfx.py", "mix_soundtrack.py", "burn_captions.py")
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    monkeypatch.setenv("YTP_CAFFEINATED", "1")
+    monkeypatch.delenv("YTP_TEST_SIZE", raising=False)
+
+
+@pytest.fixture
+def thumbs(monkeypatch):
+    calls = []
+    monkeypatch.setattr(overnight.thumbnail, "make",
+                        lambda ep, cfg, runner=None: calls.append(ep.folder.name) or Path("t.jpg"))
+    return calls
+
+
+def _packaged(cfg, slug="jio-400m"):
+    scripts = cfg.plugin_dir / "scripts"
+    scripts.mkdir(parents=True, exist_ok=True)
+    for name in SCRIPTS:
+        (scripts / name).write_text("")
+    ep = Episode.create(cfg, slug)
+    ep._d["state"] = "packaged"
+    ep._save()
+    return ep
+
+
+def _scripts(calls):
+    return [Path(c[1]).name for c in calls]
+
+
+def test_command_order(cfg, thumbs):
+    ep = _packaged(cfg)
+    calls = []
+    run_episode(ep, cfg, runner=calls.append)
+    assert _scripts(calls) == ["render.py", "build_sfx.py", "mix_soundtrack.py",
+                               "render.py", "burn_captions.py", "burn_captions.py"]
+    out = ep.folder.resolve() / "out"
+    assert calls[0][-1] == "--cues"
+    assert calls[3][-6:] == ["--size", "1920x1080", "--out", "out/film_raw.mp4",
+                             "--audio", "audio/mix.m4a"]
+    burn, srt = calls[4], calls[5]
+    assert burn[-6:] == ["--video", "out/film_raw.mp4", "--audio", "audio/mix.m4a",
+                         "--out", str(out / "final.mp4")]
+    assert srt[-3:] == ["--srt-only", "--out", str(out / "captions.srt")]
+    assert out.is_dir()
+    assert thumbs == [ep.folder.name]
+    assert ep.state == "rendered"
+
+
+def test_render_uses_render_size(cfg, thumbs, monkeypatch):
+    monkeypatch.setenv("YTP_TEST_SIZE", "320x180")
+    assert render_size() == "320x180"
+    ep = _packaged(cfg)
+    calls = []
+    run_episode(ep, cfg, runner=calls.append)
+    assert "320x180" in calls[3]
+
+
+def test_music_flag_only_when_score_exists(cfg, thumbs):
+    ep = _packaged(cfg)
+    calls = []
+    run_episode(ep, cfg, runner=calls.append)
+    assert "--music" not in calls[2]
+
+    ep2 = _packaged(cfg, "with-score")
+    (ep2.folder / "film" / "audio").mkdir(parents=True, exist_ok=True)
+    (ep2.folder / "film" / "audio" / "score.mp3").write_text("")
+    calls = []
+    run_episode(ep2, cfg, runner=calls.append)
+    mix = calls[2]
+    assert mix[mix.index("--music") + 1] == "audio/score.mp3"
+
+
+def test_resume_skips_done_substeps(cfg, thumbs):
+    ep = _packaged(cfg)
+    for step in ("cues", "sfx", "mix"):
+        ep.mark_progress(step)
+    calls = []
+    run_episode(ep, cfg, runner=calls.append)
+    assert _scripts(calls) == ["render.py", "burn_captions.py", "burn_captions.py"]
+    assert ep.state == "rendered"
+
+
+def test_progress_recorded_after_each_success(cfg, thumbs):
+    ep = _packaged(cfg)
+    seen = []
+
+    def runner(cmd):
+        seen.append(Episode.load(cfg, ep.folder.name).progress)
+
+    run_episode(ep, cfg, runner=runner)
+    assert [len(p) for p in seen] == [0, 1, 2, 3, 4, 5]
+
+
+def test_rendered_episode_not_rerendered(cfg, thumbs, monkeypatch):
+    ep = _packaged(cfg)
+    ep._d["state"] = "rendered"
+    ep._save()
+    calls = []
+    monkeypatch.setattr(overnight, "default_runner", calls.append)
+    assert overnight.main(["--config", _conf(cfg)]) == 0
+    assert calls == [] and thumbs == []
+
+
+def _conf(cfg):
+    path = cfg.config_dir / "c.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f'episodes_dir = "{cfg.episodes_dir}"\nplugin_dir = "{cfg.plugin_dir}"\n'
+        f'cinematic_python = "{cfg.cinematic_python}"\n')
+    return str(path)
+
+
+def test_failure_recorded_and_next_episode_runs(cfg, thumbs, monkeypatch):
+    bad = _packaged(cfg, "aaa-bad")
+    good = _packaged(cfg, "bbb-good")
+
+    def runner(cmd):
+        if "aaa-bad" in cmd[3]:
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(overnight, "default_runner", runner)
+    assert overnight.main(["--config", _conf(cfg)]) == 1
+    bad = Episode.load(cfg, bad.folder.name)
+    good = Episode.load(cfg, good.folder.name)
+    assert bad.state == "packaged" and bad._d["errors"][-1]["error"] == "boom"
+    assert bad._d["errors"][-1]["step"] == "cues"
+    assert good.state == "rendered"
+
+
+def test_dry_run_prints_and_changes_nothing(cfg, thumbs, monkeypatch, capsys):
+    ep = _packaged(cfg)
+    monkeypatch.setattr(overnight, "default_runner", lambda c: pytest.fail("ran"))
+    assert overnight.main(["--config", _conf(cfg), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "burn_captions.py" in out and "--cues" in out and "1920x1080" in out
+    assert thumbs == []
+    after = Episode.load(cfg, ep.folder.name)
+    assert after.state == "packaged" and after.progress == []
+    assert not (ep.folder / "out" / "final.mp4").exists()
+
+
+def test_reexecs_under_caffeinate(cfg, monkeypatch):
+    monkeypatch.delenv("YTP_CAFFEINATED")
+    got = {}
+    monkeypatch.setattr(overnight.os, "execvpe",
+                        lambda f, argv, env: got.update(f=f, argv=argv, env=env))
+    overnight.main(["--config", _conf(cfg)])
+    assert got["f"] == "caffeinate"
+    assert got["argv"][:5] == ["caffeinate", "-i", overnight.sys.executable, "-m", "pipeline.overnight"]
+    assert got["env"]["YTP_CAFFEINATED"] == "1"
