@@ -150,6 +150,12 @@ def test_meta(cfg):
     assert ep.meta("title") == "Hello"
     assert ep.meta_lines("tags") == ["a", "b"]
     assert ep.meta("missing") == ""
+    # names with an extension are read as-is
+    assert ep.meta("title.txt") == "Hello"
+    (ep.folder / "meta" / "description.md").write_text("# Desc\n\nBody\n")
+    assert ep.meta("description.md") == "# Desc\n\nBody"
+    assert ep.meta_lines("tags.txt") == ["a", "b"]
+    assert ep.meta("absent.md") == ""
     assert ep.meta_lines("missing") == []
 
 
