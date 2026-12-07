@@ -152,6 +152,26 @@ def test_filled_plist_parses_with_right_arguments(tmp_path):
     assert "__" not in text
 
 
+def test_plist_word_matches_flag_and_does_not_run_job(cfg, monkeypatch, capsys):
+    def boom(*a, **k):
+        raise AssertionError("job must not run")
+    monkeypatch.setattr(daily, "load_config", boom)
+    monkeypatch.setattr(daily.auth, "youtube", boom)
+    monkeypatch.setattr(daily, "_log", boom)
+    assert daily.main(["plist"]) == 0
+    word = capsys.readouterr().out
+    assert daily.main(["--plist"]) == 0
+    assert capsys.readouterr().out == word
+    assert plistlib.loads(word.encode())["ProgramArguments"][1:] == ["-m", "pipeline.daily"]
+    assert not cfg.config_dir.exists()
+
+
+def test_template_comment_names_unambiguous_command():
+    text = TEMPLATE.read_text()
+    assert "python -m pipeline.daily plist > ~/Library/LaunchAgents/com.ytpipeline.daily.plist" in text
+    assert "launchctl bootstrap gui/$(id -u)" in text
+
+
 def test_plist_flag_prints_filled_plist(capsys):
     assert daily.main(["--plist"]) == 0
     data = plistlib.loads(capsys.readouterr().out.encode())

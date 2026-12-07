@@ -3,8 +3,7 @@
 <!--
   Template: __PYTHON__, __REPO__ and __HOME__ are placeholders.
   Install (the pipeline never writes ~/Library or runs launchctl itself):
-    Generate the filled copy with the pipeline.daily module's plist flag (python -m pipeline.daily),
-    redirected into ~/Library/LaunchAgents/com.ytpipeline.daily.plist, then:
+    python -m pipeline.daily plist > ~/Library/LaunchAgents/com.ytpipeline.daily.plist
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ytpipeline.daily.plist
 -->
 <plist version="1.0">

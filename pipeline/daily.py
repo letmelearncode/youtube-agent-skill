@@ -11,11 +11,11 @@ One episode failing never stops the others. If YouTube auth fails, one
 "auth error: <fix>" line is logged. Always exits 0 (launchd must not retry-loop).
 
     python -m pipeline.daily [--config PATH]
-    python -m pipeline.daily --plist    print the launchd plist, filled in
+    python -m pipeline.daily plist      print the launchd plist, filled in (--plist also works)
 
 Install the schedule (this job never writes ~/Library or runs launchctl):
 
-    python -m pipeline.daily --plist > ~/Library/LaunchAgents/com.ytpipeline.daily.plist
+    python -m pipeline.daily plist > ~/Library/LaunchAgents/com.ytpipeline.daily.plist
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ytpipeline.daily.plist
 """
 import argparse
@@ -113,9 +113,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m pipeline.daily",
                                  description=__doc__.split("\n")[0])
     ap.add_argument("--config", help="path to config.toml")
+    ap.add_argument("command", nargs="?", choices=["plist"],
+                    help="plist: print the filled launchd plist and exit")
     ap.add_argument("--plist", action="store_true", help="print the filled launchd plist and exit")
     args = ap.parse_args(argv)
-    if args.plist:
+    if args.plist or args.command == "plist":
         sys.stdout.write(render_plist())
         return 0
     cfg = load_config(Path(args.config) if args.config else None)
