@@ -168,11 +168,11 @@ $CPY $PLUGIN/scripts/build_narration.py --project <ep>/film   # writes audio/nar
 Listen to every flagged line, fix with `audio/overrides.json` or ask for a re-record of the whole
 take (see `$PLUGIN/references/voice.md`). Never patch a single line from another take.
 
-**Clone week.** The owner says "clone week" when they cannot record. Set the voice, which sets the
-synthetic-content disclosure on upload, and generate the takes:
+**Clone week.** The owner says "clone week" when they cannot record. Generate the takes; the command
+sets the voice to clone only once every take succeeds, which is what turns on the synthetic-content
+disclosure at upload:
 
 ```bash
-$PY -m pipeline.episode voice <slug> clone
 $PY -m pipeline.voice.clone --episode <slug>
 ```
 
