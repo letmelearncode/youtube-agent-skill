@@ -87,8 +87,8 @@ python3 -m venv ~/.venvs/yt-pipeline && ~/.venvs/yt-pipeline/bin/pip install -r 
 ~/.venvs/yt-pipeline/bin/python -m pipeline.youtube.auth          # browser OAuth, stores token in ~/.config/yt-pipeline/
 ~/.venvs/yt-pipeline/bin/python -m pipeline.doctor                # checks venvs, ffmpeg, plugin path, token, keys, disk
 
-# per episode (normally driven by /yt-week, all runnable by hand)
-python -m pipeline.episode new --slug jio-400m --pipeline A       # creates episodes/2026-W50-jio-400m/
+# per episode (normally driven by /yt-week, all runnable by hand; synced to the real positional CLI)
+python -m pipeline.episode new jio-400m --pipeline A              # creates episodes/2026-W50-jio-400m/
 python -m pipeline.episode status jio-400m                        # state, next step, gate waiting
 python -m pipeline.voice.clone --episode jio-400m                 # fallback narration into film/audio/takes/
 python -m pipeline.shorts.render --episode jio-400m               # 9:16 renders of the chosen spans

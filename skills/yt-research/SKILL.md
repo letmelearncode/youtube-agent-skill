@@ -60,6 +60,11 @@ actually read the page; the file may keep a `# Sources` heading and blank lines,
 
 ## 3. Mark every script line
 
+Order of work: find the sources first (sections 1 and 2), then `/yt-script` writes the lines into
+the episode's root `script.json`, then this skill marks each line and runs the check. If the lines
+do not exist yet, stop after section 2 and hand back; the marking runs once they do. The root
+`episodes/<folder>/script.json` is the canonical script (the check and Gate 1 read it).
+
 `script.json` is the cinematic-film script: `takes`, each with `lines` that have `id`, `text`,
 `spoken`, `hero`, `typed`. This skill adds `sources` and sometimes `claim`:
 
@@ -85,11 +90,10 @@ $PY -m pipeline.sources --episode <slug>
 
 Each output line is `line <id>: <problem>` or a sources.md format error. Fix the line or the
 source, never the check: a missing source means find one or cut the claim. Repeat until the exit
-code is 0. If the episode is `proposed`, advance it once clean and the owner has the fact sheet:
-
-```bash
-$PY -m pipeline.episode advance <slug> researched
-```
+code is 0. Called from `/yt-week`, do not advance the state: `/yt-week` does that after
+`/yt-script`. Called alone on a `proposed` episode, you may run
+`$PY -m pipeline.episode advance <slug> researched` once the check is clean (it fails if the
+episode is already `researched`; that is fine).
 
 ## If the script changes later
 

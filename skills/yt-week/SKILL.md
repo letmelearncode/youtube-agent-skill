@@ -31,11 +31,11 @@ means `episodes/<folder>`.
   Do not run `episode approve` without it.
 - **Stop at a gate by asking and ending the turn.** Do not start the next step in the same turn.
 - Nothing invented: every number and claim has a source (`/yt-research`); every image has a source
-  and licence in `<ep>/film/credits.md`.
+  and licence in `<ep>/film/credits.md` (generated from `film/photos.json`).
 - No AI images in v1 (spec 6d). Allowed: Wikimedia Commons via `fetch_commons.py`, logos from Commons
   or a wordmark set in code, filings, reports, headlines and charts recreated in code and labelled
   "recreation" with numbers from `sources.md`, and press-kit images only when the kit's terms allow
-  editorial reuse (put the terms URL in `credits.md`). Never news-agency photos, paywalled
+  editorial reuse (put the terms URL in that image's `photos.json` entry). Never news-agency photos, paywalled
   screenshots or other channels' footage.
 - Anything the check does not catch is still on you: after a failed command, name the error and
   the fix, then fix it. Do not paper over a state error.
@@ -70,7 +70,8 @@ by state. Never skip a state; `advance` only moves one step.
 | `scene_built` | Gate 2 (section 7) |
 | `look_approved` | packaging, then `/yt-shorts`, then `packaged` (section 8) |
 | `packaged` | the overnight run is due or running (section 8) |
-| `rendered`, `shorts_rendered` | Gate 3 (section 9) |
+| `rendered` | the Shorts step failed or has not run: read the last error in `status`, fix it, re-run `$PY -m pipeline.overnight` (it resumes); Gate 3 never starts here |
+| `shorts_rendered` | Gate 3 (section 9) |
 | `final_approved` | `pipeline.package.ready` (section 9) |
 | `ready_to_upload` | waiting for the owner to upload and paste the link |
 | `uploaded_private` | the owner publishes in Studio; the daily job notices |
@@ -100,9 +101,12 @@ Slugs are lowercase words joined by hyphens (`jio-400m`). Then go to section 4 f
    line with a number or a factual claim cites a source. It ends with
    `$PY -m pipeline.sources --episode <slug>` exiting 0.
 2. Run `/yt-script` for the hook: five hooks off the 21 formulas, scored by `hookscore.py`, the top
-   two kept, then the spoken script written into `script.json` in the cinematic-film format.
-   Re-run `/yt-research`'s marking after any text change.
-3. `$PY -m pipeline.episode advance <slug> researched`.
+   two kept, then the spoken script written into `<ep>/script.json` (the **root** file, canonical:
+   the sources check and Gate 1 read it) in the cinematic-film format.
+3. Back in `/yt-research`: mark every line's `sources` and `claim`, and run
+   `$PY -m pipeline.sources --episode <slug>` until it exits 0. The order is sources, then script,
+   then marking, then the check.
+4. Only here, never inside `/yt-research`: `$PY -m pipeline.episode advance <slug> researched`.
 
 ## 5. Gate 1: script and facts
 
@@ -129,7 +133,24 @@ $PY -m pipeline.sources --episode <slug>              # fix until it exits 0
 
 Then show Gate 1 again and get a fresh yes. The code does not catch script edits; this step does.
 
+A changed line also changes the audio: the take that holds it must be re-recorded (or re-synthesised
+on a clone week), then `split_takes.py` and `build_narration.py` re-run (section 6) and the affected
+probes re-checked. Never patch one line into an existing take.
+
 ## 6. Narration (`script_approved`)
+
+**Scaffold the film project once** (skip if `<ep>/film/scene.py` exists). `episode new` leaves
+`film/` empty; the plugin's `new_project.py` fills it with the template (`photos.json`, `scene.py`,
+`audio/takes/`, `assets/`, `out/`) and refuses a non-empty folder. Its `script.json` is then replaced
+by a symlink to the canonical root script, so the film can never drift from what Gate 1 approved:
+
+```bash
+$CPY $PLUGIN/scripts/new_project.py <ep>/film --title "<working title>"
+ln -sf ../script.json <ep>/film/script.json       # relative to film/, so it points at <ep>/script.json
+```
+
+All plugin scripts take `--project <ep>/film` and resolve **relative** paths (`--out`, `--audio`)
+against that folder; pass absolute paths for anything outside `film/` (R10).
 
 Ask the owner for their takes. The owner records the approved script, one take per script `take`,
 and drops the files into `<ep>/raw/`. Wait for them, or for "clone week".
@@ -163,12 +184,37 @@ When `audio/timing.json` exists: `$PY -m pipeline.episode advance <slug> narrate
 
 ## 7. Scene, images, probes, look (`narrated`) and Gate 2
 
-1. **Images** (only the sources in the hard rules): `fetch_commons.py search | category | get` with
-   `--project <ep>/film`, free licences only; it writes `film/credits.md`. Recreations in code are
-   labelled "recreation". Add any press-kit or logo source to `credits.md` by hand with its licence or
-   terms URL. Every image has a line there: source, licence, author.
+0. **Look and variety, first, before any scene code** (a look change later forces a rebuild). Pick
+   the look (`wall`, `slate`, `charcoal`, `paper`, `studio`, `blueprint`, `night`), the board layout
+   and the opening structure against the previous episode, record the name, and use that same name in
+   `Film(look=...)` when you write `scene.py`:
+
+```bash
+$PY -m pipeline.episode look <slug> <look-name>
+$PY -m pipeline.episode list                      # then `status <other-slug>` for the previous episode's look
+```
+
+   **No two consecutive episodes reuse the same look, board layout and opening structure** (spec
+   success criterion 8). Compare `status`'s `look:` with the previous episode's; if the board layout
+   (cluster arrangement, camera path) or the opening (first five seconds: what appears, in what
+   order) would match, change those too. `episode look` only records the name; the real look is the
+   `Film(look=...)` argument. Tell the owner what you compared and what differs.
+1. **Images** (only the sources in the hard rules). The image list is `<ep>/film/photos.json`: one
+   entry per image with `id`, `kind`, `what`, and for non-Commons images `url`, `credit`, `license`,
+   `source` (a press kit's terms URL goes in `source`). Archive images:
+   `$CPY $PLUGIN/scripts/fetch_commons.py search "<query>"` or `category "<name>"` to find them, add
+   the chosen ones to `photos.json`, then `fetch_commons.py get --project <ep>/film` downloads them
+   (free licences only; it refuses the rest). Recreations drawn in code go in the `recreations` list
+   of `photos.json`, labelled as recreations. Then write the credits:
+
+```bash
+$CPY $PLUGIN/scripts/fetch_commons.py credits --project <ep>/film     # regenerates film/credits.md from photos.json
+```
+
+   `credits` rewrites the whole file, so never hand-edit `credits.md`: change `photos.json` and re-run.
+   Every image has a row there: source, licence, credit.
 2. `make_map.py` if the story travels, then `prep_assets.py --project <ep>/film`.
-3. **Scene, one take at a time.** Write `film/scene.py` as one board with a cluster per take (read
+3. **Scene, one take at a time**, with the look from step 0 as `Film(look=...)`. Write `film/scene.py` as one board with a cluster per take (read
    `$PLUGIN/references/film.md`; patterns in `$PLUGIN/assets/template/scene.py`). After each take:
 
 ```bash
@@ -178,27 +224,14 @@ $CPY $PLUGIN/scripts/render.py --project <ep>/film --strip 17.9:21.6:12 --size 1
 
    Probe one still per line of that take, look at all of them, fix, then start the next take.
    Check the self-review list in the plugin SKILL.md (dark ink on a dark board is invisible).
-4. **Look and variety.** Pick the look (`wall`, `slate`, `charcoal`, `paper`, `studio`, `blueprint`,
-   `night`) and record it:
-
-```bash
-$PY -m pipeline.episode look <slug> <look-name>
-$PY -m pipeline.episode list                      # then `status <other>` for the previous episode's look
-```
-
-   Compare with the previous episode's `look:` line in `status`. **No two consecutive episodes reuse
-   the same look, board layout and opening structure** (spec success criterion 8). If the look
-   matches, change the look; if the board layout (cluster arrangement, camera path) or the opening
-   (first five seconds: what appears, in what order) matches, change those too. Tell the owner what
-   you compared and what differs.
-5. **The 30-second draft.**
+4. **The 30-second draft.**
 
 ```bash
 $CPY $PLUGIN/scripts/render.py --project <ep>/film --t0 0 --t1 30 --size 1280x720 \
   --out out/draft.mp4 --audio audio/narration.m4a        # writes <ep>/film/out/draft.mp4
 ```
 
-6. `$PY -m pipeline.episode advance <slug> scene_built`.
+5. `$PY -m pipeline.episode advance <slug> scene_built`.
 
 **Gate 2.** Show the opening still, a few look stills and the path to `draft.mp4`, plus the
 variety comparison. Ask and end the turn: **Gate 2: approve the look and the 30-second draft?** On
@@ -212,15 +245,16 @@ $PY -m pipeline.episode advance <slug> look_approved
 ## 8. Package, shorts, overnight (`look_approved`)
 
 Everything that needs Claude happens now, before the overnight run. Make a draft SRT for the
-transcript tools (the real captions are built overnight):
+transcript tools (the real captions are built overnight). The `--out` path is absolute because
+relative paths resolve against `film/`, not the repo root:
 
 ```bash
-$CPY $PLUGIN/scripts/burn_captions.py --project <ep>/film --srt-only --out <ep>/reports/draft.srt
+$CPY $PLUGIN/scripts/burn_captions.py --project <ep>/film --srt-only --out "$PWD/<ep>/reports/draft.srt"
 ```
 
 | skill | writes |
 | --- | --- |
-| `/yt-package` | `meta/title.txt` (one line, <= 100 characters) and `meta/thumbnail.json` |
+| `/yt-package` | `meta/title.txt` (the winner: one line, <= 100 characters), `meta/thumbnail.json`, and `reports/titles.txt` (the top three titles with their `title.py` scores, one per line) |
 | `/yt-seo` | `meta/description.md` and `meta/tags.txt` (tags total <= 500 characters, one per line) |
 | `/yt-chapters` | `meta/chapters.txt` from `reports/draft.srt` |
 | `/yt-shorts` | `meta/shorts.json` |
@@ -264,7 +298,7 @@ resumes at the failed step. Tell the owner: render takes about an hour per ten m
 ## 9. Gate 3 and hand-off (next session: `shorts_rendered`)
 
 Confirm `status` shows `shorts_rendered` and no last error. Show the owner: `out/final.mp4`, the top
-three titles from `/yt-package` with their scores, `out/thumbnail.jpg`, the Shorts in `out/shorts/`,
+three titles with their scores (read `<ep>/reports/titles.txt`), `out/thumbnail.jpg`, the Shorts in `out/shorts/`,
 and `film/credits.md`. Ask and end the turn: **Gate 3: approve the final cut, the title and the
 thumbnail?** If they change the title, edit `meta/title.txt`; if they want a different thumbnail
 frame, edit `meta/thumbnail.json` and re-run `python -m pipeline.package.thumbnail --episode <slug>`.
