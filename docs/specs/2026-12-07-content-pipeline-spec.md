@@ -89,10 +89,10 @@ python3 -m venv ~/.venvs/yt-pipeline && ~/.venvs/yt-pipeline/bin/pip install -r 
 
 # per episode (normally driven by /yt-week, all runnable by hand; synced to the real positional CLI)
 python -m pipeline.episode new jio-400m --pipeline A              # creates episodes/2026-W50-jio-400m/
-python -m pipeline.episode status jio-400m                        # state, next step, gate waiting
+python -m pipeline.episode status jio-400m                        # state, voice, look, video_id, approvals, last error
 python -m pipeline.voice.clone --episode jio-400m                 # fallback narration into film/audio/takes/
 python -m pipeline.shorts.render --episode jio-400m               # 9:16 renders of the chosen spans
-python -m pipeline.youtube.upload --episode jio-400m              # private draft + thumbnail + captions
+python -m pipeline.youtube.upload --episode jio-400m              # dry run; --live (private draft + thumbnail + captions) needs api_audited = true
 python -m pipeline.youtube.retention --episode jio-400m           # pulls retention CSV, runs retention.py
 
 # tests
@@ -104,6 +104,8 @@ sheet for one topic). Existing skills are called by the orchestrator, not change
 
 ## 5. Project structure
 
+Synced to the code (R28): file names below are the ones the code reads and writes.
+
 ```
 skills/
   yt-*/                       existing eleven skills and six tools, unchanged except voice.md path note
@@ -112,42 +114,57 @@ skills/
 pipeline/
   requirements.txt
   doctor.py                   environment check
-  episode.py                  state machine + CLI (new / status / advance / reset-to / link <video-url>)
-  config.py                   paths, channel defaults, read from ~/.config/yt-pipeline/config.toml
-  overnight.py                render queue for every episode in `packaged` (pure Python, see 6b)
+  episode.py                  state machine + CLI (new / status / list / approve / advance / reset-to / link <video-url> / voice / look)
+  config.py                   paths, channel defaults, time limits, read from ~/.config/yt-pipeline/config.toml
+  sources.py                  gate 1 sources check (script.json lines -> sources.md ids)
+  film.py                     runs cinematic-film plugin scripts, each bounded by a time limit
+  overnight.py                render queue for every episode in `packaged` (pure Python, see 6b); never uploads
   daily.py                    published check + retention pull, run by launchd (see 6b)
+  package/thumbnail.py        out/thumbnail.jpg from a probe still + meta/thumbnail.json
+  package/ready.py            package check, writes UPLOAD.md, final_approved -> ready_to_upload
   launchd/com.ytpipeline.daily.plist
   voice/clone.py              ElevenLabs fallback narration per take
   shorts/render.py            A: 9:16 renders via cinematic-film render.py --t0/--t1 --size 1080x1920
-  recorded/transcribe.py      B: faster-whisper -> SRT + word JSON
-  recorded/cut.py             B: apply deadair decision list + auto-editor
+  recorded/transcribe.py      B (phase 3): faster-whisper -> SRT + word JSON
+  recorded/cut.py             B (phase 3): apply deadair decision list + auto-editor
   youtube/auth.py             OAuth installed-app flow
-  youtube/upload.py           videos.insert (private), thumbnails.set, captions.insert
+  youtube/upload.py           separate command, dry run by default; --live: videos.insert (always private), thumbnails.set, captions.insert
+  youtube/status.py           published check (reads the video's privacy status)
   youtube/retention.py        Analytics API -> retention CSV -> skills/yt-retention/retention.py
 tests/
   fixtures/                   tiny SRT, retention CSV, script.json, fake API responses
   test_episode.py, test_upload.py, test_retention.py, test_shorts.py, ...
 episodes/                     NOT in git (gitignored); one folder per episode
   2026-W50-jio-400m/
-    state.json                current state, gate approvals with timestamps, pipeline A or B
+    state.json                current state, history, gate approvals with timestamps, pipeline A or B,
+                              voice, look, video_id, published_at, errors and progress of the current state
+    UPLOAD.md                 the manual upload checklist (written by package/ready.py)
     sources.md                every claim -> URL, accessed date
     script.json               cinematic-film script (A) or teleprompter script (B)
     film/                     cinematic-film project (A)
     raw/                      owner recordings (A narration takes or B footage)
-    out/                      final.mp4, shorts/*.mp4, thumbnail.png, captions.srt
-    meta/                     title.txt, description.md, chapters.txt, tags.txt, upload.json (video id)
-    reports/                  retention report, hookscore and title lint output
+    out/                      final.mp4, shorts/short1.mp4.., thumbnail.jpg, captions.srt
+    meta/                     title.txt, description.md, chapters.txt, tags.txt, thumbnail.json, shorts.json
+                              (the video id lives in state.json, not in meta/)
+    reports/                  retention.csv/.json/.txt, titles.txt, draft.srt, hookscore and title lint output
 docs/specs/                   this spec
 ```
 
 ## 6. Episode states and gates
 
+Synced to the code (R28): the states are `pipeline/episode.py` `STATES`, including the three
+approved states a gate leads into.
+
 ```
-proposed -> researched -> [GATE 1: script + facts] -> narrated -> scene_built
-  -> [GATE 2: look stills + 30-s draft] -> packaged -> rendered -> shorts_rendered
-  -> [GATE 3: final watch + title/thumbnail] -> ready_to_upload -> uploaded_private
-  -> published* -> analysed
+proposed -> researched -> [GATE 1: script + facts] -> script_approved -> narrated -> scene_built
+  -> [GATE 2: look stills + 30-s draft] -> look_approved -> packaged -> rendered -> shorts_rendered
+  -> [GATE 3: final watch + title/thumbnail] -> final_approved -> ready_to_upload
+  -> uploaded_private -> published* -> analysed
 ```
+
+A gate is approved only in the state right before it (gate 1 at `researched`, gate 2 at
+`scene_built`, gate 3 at `shorts_rendered`), and its approved state cannot be entered without it.
+`reset-to` an earlier state drops every later approval.
 
 ### 6a. Upload route (decided: apply for the audit now)
 
@@ -164,8 +181,11 @@ Until the audit is approved:
   (about 5 min) and pastes the video URL back; `episode.py link` records the id.
 - From `uploaded_private` on, everything uses the API, which the audit does not restrict:
   published detection, and the Analytics API retention pull.
-- `upload.py` is still built and tested in dry-run, behind a `--live` flag that `doctor` refuses
-  until `config.toml` has `api_audited = true`.
+- `upload.py` is still built and tested in dry-run, behind a `--live` flag that `upload.py` itself
+  refuses until `config.toml` has `api_audited = true` (`doctor` only reports the setting).
+- **The overnight queue never uploads.** Upload is a separate command
+  (`python -m pipeline.youtube.upload`), run on Thursday after Gate 3 and `ready`; it is a dry run
+  unless `--live` is given, and `privacyStatus` is always `private`.
 
 **OAuth (builder note):** an OAuth app left in "Testing" status loses its refresh token after 7 days,
 which would break the weekly jobs. The Google Cloud consent screen is set to "In production" (it
@@ -183,7 +203,8 @@ from config rather than hard-coding them.
   overnight queue, right after the gate that unblocks it. Gates block by the session asking and
   ending its turn; `state.json` holds where it stopped, so a new session resumes.
 - **The overnight queue is pure Python:** `python -m pipeline.overnight` renders, mixes, burns
-  captions and renders Shorts for every episode in `packaged`. The session starts it in the
+  captions, makes `out/thumbnail.jpg` and renders Shorts for every episode in `packaged`. It does
+  not upload. The session starts it in the
   background under `caffeinate -i` so the Mac stays awake. No `claude -p`, no API bill.
 - **Timed checks are a launchd job** (`pipeline/launchd/com.ytpipeline.daily.plist`), once a day:
   `python -m pipeline.daily` checks privacy status of `uploaded_private` episodes and pulls retention
@@ -222,13 +243,15 @@ Never: news-agency photos, screenshots of paywalled articles, other channels' fo
 
 ## 7. Weekly rhythm (what `/yt-week` does)
 
+Synced to the code (R28): overnight never uploads; the private upload is Thursday's step.
+
 | When | Step | Owner |
 |---|---|---|
 | Monday | Read last four retention reports and `/yt-viral` output; propose 4 topics with the angle, the one turning point, and why it fits | Picks 2 (5 min) |
 | Monday-Tuesday | `/yt-research` then `/yt-script` (5 hooks scored, script with sources) for both | **Gate 1** for both (60 min) |
 | Tuesday-Wednesday | Owner records narration (or marks clone week); scene build; probes; 30-s draft | Record (60 min), **Gate 2** (30 min) |
-| Overnight | Full render, sound, captions, Shorts, packaging, private upload | none |
-| Thursday | Final watch, choose title from top 3, publish and schedule in Studio | **Gate 3** (30 min) |
+| Overnight | Full render, sound, captions, thumbnail, Shorts | none |
+| Thursday | Final watch, choose title from top 3; after Gate 3, upload as private (by hand from `UPLOAD.md` until `api_audited`, then `pipeline.youtube.upload --live`), publish and schedule in Studio | **Gate 3** (30 min) |
 | +72 h | Retention pulled, report written | none |
 
 ## 8. Code style
