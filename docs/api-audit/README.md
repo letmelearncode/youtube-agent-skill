@@ -22,7 +22,10 @@ Files:
 3. A Desktop OAuth client; save its JSON as `~/.config/yt-pipeline/client_secret.json`.
 4. Run `python -m pipeline.youtube.auth` and approve the four scopes.
 5. A working dry run: `python -m pipeline.youtube.upload --episode <slug>`.
-6. A public privacy-policy URL and a primary access URL (see the notes in `form-answers.md`), then submit the form.
+6. The lock test, as described in the warning at the top: upload one short test clip through the API as private, try to make it public in Studio, then delete it. Keep `api_audited = false`.
+   - If it cannot be made public, the lock applies: continue to step 7 and keep `api_audited = false` until the audit is approved.
+   - If it can be made public, delete the clip immediately. The audit may be unnecessary; the owner decides whether to apply at all.
+7. Only if step 6 showed the lock applies (or the owner decides to apply anyway): have a public privacy-policy URL and a primary access URL (see the notes in `form-answers.md`), then submit the form.
 
 Only after the audit is approved, or the lock is shown not to apply, set `api_audited = true` in `config.toml`; until then keep it `api_audited = false`.
 
