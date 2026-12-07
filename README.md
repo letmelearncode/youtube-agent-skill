@@ -99,7 +99,7 @@ python -m pipeline.voice.clone --episode jio-400m                 # fallback nar
 python -m pipeline.overnight [--dry-run]                          # render queue for packaged episodes (see below)
 python -m pipeline.shorts.render --episode jio-400m               # 9:16 renders of the chosen spans
 python -m pipeline.youtube.upload --episode jio-400m              # dry run; --live needs api_audited = true
-python -m pipeline.youtube.retention --episode jio-400m           # pulls retention, runs retention.py
+python -m pipeline.youtube.retention --episode jio-400m           # pulls retention, runs retention.py (--dry-run: read only)
 
 # tests
 ~/.venvs/yt-pipeline/bin/python -m pytest -q
@@ -145,7 +145,8 @@ or timed-out episode is recorded in its `status` and the queue moves on to the n
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ytpipeline.daily.plist
    ```
 
-   Logs go to `~/.config/yt-pipeline/daily.log`.
+   Logs go to `~/.config/yt-pipeline/daily.log`. `python -m pipeline.daily --dry-run` makes the same
+   YouTube reads and prints what it would change, without changing or logging anything.
 5. **Check the machine.** `python -m pipeline.doctor` prints one line per check, `ok` or `FAIL` with
    the fix: ffmpeg, the plugin path, both venvs, `config.toml`, the OAuth token (mode 0600), and
    **about 20 GB of free disk** (a render queue needs the room). `elevenlabs_key` and `api_audit` are

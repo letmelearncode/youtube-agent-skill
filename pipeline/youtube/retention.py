@@ -1,6 +1,6 @@
 """Retention feedback: pull a published video's audience-retention curve and analyse it.
 
-    python -m pipeline.youtube.retention --episode <slug>
+    python -m pipeline.youtube.retention --episode <slug> [--dry-run] [--config PATH]
 
 Fetches elapsedVideoTimeRatio vs audienceWatchRatio from the YouTube Analytics
 API (published_at date .. today, UTC), runs skills/yt-retention/retention.py on
@@ -8,6 +8,10 @@ it and saves reports/retention.csv, .json and .txt in the episode folder, then
 moves the episode published -> analysed. Fewer than 8 data points (a video that
 is too new) writes nothing and leaves the state alone. A missing token prints
 the fix and exits 2.
+
+--dry-run makes the same Analytics read, then prints what it would write and
+the state change; it writes no file (a refreshed token is not saved either),
+runs no analysis and leaves the state alone.
 """
 import argparse
 import csv
@@ -75,7 +79,8 @@ def _run_tool(csv_path: Path, secs: float, srt: Path | None, as_json: bool) -> s
     return proc.stdout
 
 
-def report(ep: Episode, cfg: Config, client) -> Path | None:
+def _gather(ep: Episode, client) -> tuple[list[tuple[float, float]], float, Path | None] | None:
+    """(rows, film seconds, captions.srt or None), or None while there are too few rows. Reads only."""
     if ep.state != "published":
         raise EpisodeError(f"retention needs a published episode; {ep.folder.name} is {ep.state}")
     if not ep.video_id or ep.published_at is None:
@@ -90,12 +95,31 @@ def report(ep: Episode, cfg: Config, client) -> Path | None:
     if secs is None:
         raise EpisodeError(f"cannot read duration of {final} (missing file or ffprobe failed); "
                            "the report needs it to place cliffs in the transcript")
+    srt = ep.folder / "out" / "captions.srt"
+    return rows, secs, srt if srt.is_file() else None
+
+
+def preview(ep: Episode, cfg: Config, client) -> str | None:
+    """What report() would do, as one line; None while there are too few rows. Writes nothing."""
+    gathered = _gather(ep, client)
+    if gathered is None:
+        return None
+    rows, secs, srt = gathered
+    transcript = ", transcript out/captions.srt" if srt else ""
+    return (f"{len(rows)} points (duration {secs:g} s{transcript}): would write "
+            "reports/retention.csv, retention.json and retention.txt and advance "
+            "published -> analysed")
+
+
+def report(ep: Episode, cfg: Config, client) -> Path | None:
+    gathered = _gather(ep, client)
+    if gathered is None:
+        return None
+    rows, secs, srt = gathered
     reports = ep.folder / "reports"
     reports.mkdir(exist_ok=True)
     csv_path = reports / "retention.csv"
     write_csv(rows, csv_path)
-    srt = ep.folder / "out" / "captions.srt"
-    srt = srt if srt.is_file() else None
     as_json = _run_tool(csv_path, secs, srt, True)
     as_text = _run_tool(csv_path, secs, srt, False)
     (reports / "retention.json").write_text(as_json)
@@ -109,15 +133,24 @@ def main(argv: list[str] | None = None) -> int:
                                  description=__doc__.split("\n")[0])
     ap.add_argument("--episode", required=True)
     ap.add_argument("--config", help="path to config.toml")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="read the API, print what would be written; write nothing")
     args = ap.parse_args(argv)
     cfg = load_config(Path(args.config) if args.config else None)
     try:
         from pipeline.youtube import auth
         ep = Episode.load(cfg, args.episode)
-        path = report(ep, cfg, auth.analytics(cfg))
+        if args.dry_run:
+            plan = preview(ep, cfg, auth.analytics(cfg, save_token=False))
+        else:
+            path = report(ep, cfg, auth.analytics(cfg))
     except (EpisodeError, AuthError) as e:
         print(e)
         return 2
+    if args.dry_run:
+        print(f"DRY RUN {ep.folder.name}: "
+              + (plan or f"fewer than {MIN_POINTS} retention points yet; nothing would change"))
+        return 0
     if path is None:
         print(f"{ep.folder.name}: fewer than {MIN_POINTS} retention points yet; try again later")
     else:

@@ -51,8 +51,9 @@ def write_token(cfg: Config, text: str) -> None:
         raise
 
 
-def credentials(cfg: Config):
-    """Stored credentials, refreshed (and re-saved) when expired. Never opens a browser."""
+def credentials(cfg: Config, save_token: bool = True):
+    """Stored credentials, refreshed (and re-saved unless save_token is False, as in a
+    --dry-run) when expired. Never opens a browser."""
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
@@ -63,18 +64,19 @@ def credentials(cfg: Config):
         if not (creds.expired and creds.refresh_token):
             raise AuthError(f"stored token is unusable; {FIX}")
         creds.refresh(Request())
-        write_token(cfg, creds.to_json())
+        if save_token:
+            write_token(cfg, creds.to_json())
     return creds
 
 
-def youtube(cfg: Config):
+def youtube(cfg: Config, save_token: bool = True):
     from googleapiclient.discovery import build
-    return build("youtube", "v3", credentials=credentials(cfg))
+    return build("youtube", "v3", credentials=credentials(cfg, save_token))
 
 
-def analytics(cfg: Config):
+def analytics(cfg: Config, save_token: bool = True):
     from googleapiclient.discovery import build
-    return build("youtubeAnalytics", "v2", credentials=credentials(cfg))
+    return build("youtubeAnalytics", "v2", credentials=credentials(cfg, save_token))
 
 
 def authorize(cfg: Config) -> None:

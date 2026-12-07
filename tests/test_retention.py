@@ -227,3 +227,62 @@ def test_cli_api_error_exits_2(cfg, monkeypatch, capsys):
     monkeypatch.setattr(auth, "analytics", lambda c: client)
     assert retention.main(["--episode", ep.folder.name]) == 2
     assert "HTTP 403" in capsys.readouterr().out
+
+
+# -- R29: --dry-run reads the API, writes nothing, changes no state ------------
+def _files(folder):
+    return sorted(p.relative_to(folder) for p in folder.rglob("*") if p.is_file())
+
+
+def test_cli_dry_run_reads_api_writes_nothing(cfg, monkeypatch, capsys):
+    ep = _published(cfg)
+    before = _files(ep.folder)
+    got = {}
+    monkeypatch.setattr(retention, "load_config", lambda p=None: cfg)
+    monkeypatch.setattr(auth, "analytics", lambda c, **kw: got.update(kw) or _client(_fixture()))
+    monkeypatch.setattr(retention.subprocess, "run", lambda *a, **k: pytest.fail("tool ran"))
+    assert retention.main(["--episode", ep.folder.name, "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "DRY RUN" in out and "100 points" in out
+    assert "retention.csv" in out and "published -> analysed" in out
+    assert got == {"save_token": False}
+    assert _files(ep.folder) == before
+    assert Episode.load(cfg, ep.folder.name).state == "published"
+
+
+def test_cli_dry_run_too_few_points(cfg, monkeypatch, capsys):
+    ep = _published(cfg)
+    monkeypatch.setattr(retention, "load_config", lambda p=None: cfg)
+    monkeypatch.setattr(auth, "analytics", lambda c, **kw: _client(_fixture("analytics_empty.json")))
+    assert retention.main(["--episode", ep.folder.name, "--dry-run"]) == 0
+    assert "fewer than 8" in capsys.readouterr().out
+    assert Episode.load(cfg, ep.folder.name).state == "published"
+
+
+def test_preview_raises_like_report_when_duration_unreadable(cfg, monkeypatch):
+    ep = _published(cfg)
+    monkeypatch.setattr(retention, "duration", lambda p: None)
+    with pytest.raises(EpisodeError, match="duration"):
+        retention.preview(ep, cfg, _client(_fixture()))
+    assert not any((ep.folder / "reports").iterdir())
+
+
+def test_credentials_without_save_do_not_write_token(cfg, monkeypatch):
+    from google.oauth2.credentials import Credentials
+    cfg.config_dir.mkdir(parents=True)
+    auth.token_path(cfg).write_text("{}")
+
+    class Expired:
+        valid, expired, refresh_token = False, True, "r"
+        refreshed = False
+
+        def refresh(self, request):
+            Expired.refreshed = True
+
+        def to_json(self):
+            return "{}"
+
+    monkeypatch.setattr(Credentials, "from_authorized_user_file", classmethod(lambda cls, *a: Expired()))
+    monkeypatch.setattr(auth, "write_token", lambda *a: pytest.fail("token written"))
+    auth.credentials(cfg, save_token=False)
+    assert Expired.refreshed

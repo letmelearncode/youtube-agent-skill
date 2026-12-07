@@ -16,10 +16,15 @@ def privacy(video_id: str, client) -> str | None:
     return items[0]["status"]["privacyStatus"] if items else None
 
 
-def check(ep: Episode, client) -> bool:
+def is_public(ep: Episode, client) -> bool:
+    """True when an uploaded_private episode's video is now public. Reads only."""
     if ep.state != "uploaded_private" or not ep.video_id:
         return False
-    if privacy(ep.video_id, client) != "public":
+    return privacy(ep.video_id, client) == "public"
+
+
+def check(ep: Episode, client) -> bool:
+    if not is_public(ep, client):
         return False
     ep.advance("published")
     return True

@@ -10,8 +10,13 @@ episode goes to <config dir>/daily.log:
 One episode failing never stops the others. If YouTube auth fails, one
 "auth error: <fix>" line is logged. Always exits 0 (launchd must not retry-loop).
 
-    python -m pipeline.daily [--config PATH]
+    python -m pipeline.daily [--dry-run] [--config PATH]
     python -m pipeline.daily plist      print the launchd plist, filled in (--plist also works)
+
+--dry-run makes the same YouTube reads, then prints one "DRY RUN" line per
+episode to stdout (would-publish, would-analyse, waiting, no-data, error) with
+the state change it would make. It changes no state, writes no report, does not
+append to daily.log and does not re-save a refreshed token.
 
 Install the schedule (this job never writes ~/Library or runs launchctl):
 
@@ -47,18 +52,28 @@ def _episodes(cfg: Config) -> list[Episode | tuple[str, Exception]]:
     return found
 
 
-def _handle(ep: Episode, cfg: Config, yt, analytics, now: datetime) -> str | None:
+def _handle(ep: Episode, cfg: Config, yt, analytics, now: datetime,
+            dry_run: bool = False) -> tuple[str, str] | None:
+    """(outcome, message) for an episode in uploaded_private or published, else None."""
     if ep.state == "uploaded_private":
-        return "published" if status.check(ep, yt) else "waiting"
+        if dry_run:
+            if status.is_public(ep, yt):
+                return "would-publish", "uploaded_private -> published"
+            return "waiting", ""
+        return ("published" if status.check(ep, yt) else "waiting"), ""
     if ep.state == "published":
         if now - ep.published_at < RETENTION_DELAY:
-            return "waiting"
-        return "no-data" if retention.report(ep, cfg, analytics) is None else "analysed"
+            return "waiting", ""
+        if dry_run:
+            plan = retention.preview(ep, cfg, analytics)
+            return ("no-data", "") if plan is None else ("would-analyse", plan)
+        return ("no-data" if retention.report(ep, cfg, analytics) is None else "analysed"), ""
     return None
 
 
-def run_logged(cfg: Config, yt, analytics, now: datetime) -> list[tuple[str, str, str]]:
-    """(slug, outcome, message) per listed episode."""
+def run_logged(cfg: Config, yt, analytics, now: datetime,
+               dry_run: bool = False) -> list[tuple[str, str, str]]:
+    """(slug, outcome, message) per listed episode; dry_run reads only."""
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
     results: list[tuple[str, str, str]] = []
@@ -67,12 +82,12 @@ def run_logged(cfg: Config, yt, analytics, now: datetime) -> list[tuple[str, str
             results.append((ep[0], "error", str(ep[1])))
             continue
         try:
-            outcome = _handle(ep, cfg, yt, analytics, now)
+            handled = _handle(ep, cfg, yt, analytics, now, dry_run)
         except Exception as e:  # one bad episode must not stop the rest
             results.append((ep.folder.name, "error", _one_line(e)))
             continue
-        if outcome:
-            results.append((ep.folder.name, outcome, ""))
+        if handled:
+            results.append((ep.folder.name, *handled))
     return results
 
 
@@ -116,12 +131,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("command", nargs="?", choices=["plist"],
                     help="plist: print the filled launchd plist and exit")
     ap.add_argument("--plist", action="store_true", help="print the filled launchd plist and exit")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="read YouTube, print what would change; change nothing, log nothing")
     args = ap.parse_args(argv)
     if args.plist or args.command == "plist":
         sys.stdout.write(render_plist())
         return 0
     cfg = load_config(Path(args.config) if args.config else None)
     now = datetime.now(timezone.utc)
+    if args.dry_run:
+        return _dry_run(cfg, now)
     try:
         yt, analytics = auth.youtube(cfg), auth.analytics(cfg)
     except Exception as e:  # AuthError, RefreshError, offline, corrupt token: never crash
@@ -136,6 +155,18 @@ def main(argv: list[str] | None = None) -> int:
             _log(cfg, [f"{_stamp(now)} - error {_one_line(e)}"])
         except Exception:
             pass  # nowhere left to report; launchd.log has stderr
+    return 0
+
+
+def _dry_run(cfg: Config, now: datetime) -> int:
+    """The job's reads with every write left out; one "DRY RUN" line per episode on stdout."""
+    try:
+        yt, analytics = auth.youtube(cfg, save_token=False), auth.analytics(cfg, save_token=False)
+    except Exception as e:
+        print(f"DRY RUN {_stamp(now)} auth error: {_one_line(e)}")
+        return 0
+    for slug, outcome, msg in run_logged(cfg, yt, analytics, now, dry_run=True):
+        print(" ".join(filter(None, ("DRY RUN", _stamp(now), slug, outcome, msg))))
     return 0
 
 

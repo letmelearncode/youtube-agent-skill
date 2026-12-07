@@ -186,3 +186,74 @@ def test_plutil_lints_template_and_filled_copy(tmp_path):
     for p in (TEMPLATE, filled):
         r = subprocess.run(["/usr/bin/plutil", "-lint", str(p)], capture_output=True, text=True)
         assert r.returncode == 0, r.stdout + r.stderr
+
+
+# -- R29: --dry-run --------------------------------------------------------------
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _files(folder):
+    return sorted(p.relative_to(folder) for p in folder.rglob("*") if p.is_file())
+
+
+def test_dry_run_reads_api_and_changes_nothing(cfg, monkeypatch, capsys):
+    import json
+    a = _ep(cfg, "a", "uploaded_private")
+    b = _ep(cfg, "b", "published", hours_ago=100)
+    c = _ep(cfg, "c", "published", hours_ago=10)
+    d = _ep(cfg, "d", "uploaded_private")
+    before = _files(cfg.episodes_dir)
+    yt = Mock()
+    yt.videos.return_value.list.return_value.execute.side_effect = [
+        json.loads((FIXTURES / "videos_list_public.json").read_text()),
+        json.loads((FIXTURES / "videos_list_private.json").read_text())]
+    analytics = Mock()
+    analytics.reports.return_value.query.return_value.execute.return_value = json.loads(
+        (FIXTURES / "analytics_retention.json").read_text())
+    kwargs = []
+    monkeypatch.setattr(daily, "load_config", lambda p=None: cfg)
+    monkeypatch.setattr(daily.auth, "youtube", lambda c, **kw: kwargs.append(kw) or yt)
+    monkeypatch.setattr(daily.auth, "analytics", lambda c, **kw: kwargs.append(kw) or analytics)
+    monkeypatch.setattr(daily.retention, "duration", lambda p: 600.0)
+    monkeypatch.setattr(daily, "_log", lambda *a: pytest.fail("daily.log written"))
+    assert daily.main(["--dry-run"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert all(line.startswith("DRY RUN ") for line in out)
+    by_slug = {line.split()[3]: line for line in out}
+    assert "would-publish" in by_slug[a.folder.name] and "uploaded_private -> published" in by_slug[a.folder.name]
+    assert "would-analyse" in by_slug[b.folder.name] and "published -> analysed" in by_slug[b.folder.name]
+    assert " waiting" in by_slug[c.folder.name] and " waiting" in by_slug[d.folder.name]
+    assert kwargs == [{"save_token": False}, {"save_token": False}]
+    assert _files(cfg.episodes_dir) == before
+    assert [Episode.load(cfg, e.folder.name).state for e in (a, b, c, d)] == [
+        "uploaded_private", "published", "published", "uploaded_private"]
+    assert not cfg.config_dir.exists()
+
+
+def test_dry_run_auth_error_prints_and_logs_nothing(cfg, monkeypatch, capsys):
+    _ep(cfg, "a", "uploaded_private")
+    monkeypatch.setattr(daily, "load_config", lambda p=None: cfg)
+
+    def fail(c, **kw):
+        raise AuthError("no token; run: python -m pipeline.youtube.auth")
+    monkeypatch.setattr(daily.auth, "youtube", fail)
+    monkeypatch.setattr(daily, "_log", lambda *a: pytest.fail("daily.log written"))
+    assert daily.main(["--dry-run"]) == 0
+    assert "auth error: no token" in capsys.readouterr().out
+
+
+def test_dry_run_episode_error_is_printed(cfg, monkeypatch, capsys):
+    a = _ep(cfg, "a", "published", hours_ago=100)
+    monkeypatch.setattr(daily, "load_config", lambda p=None: cfg)
+    monkeypatch.setattr(daily.auth, "youtube", lambda c, **kw: Mock())
+    monkeypatch.setattr(daily.auth, "analytics", lambda c, **kw: Mock())
+    monkeypatch.setattr(daily, "_log", lambda *a: pytest.fail("daily.log written"))
+    with patch("pipeline.daily.retention.preview", side_effect=EpisodeError("API down")):
+        assert daily.main(["--dry-run"]) == 0
+    assert f"{a.folder.name} error API down" in capsys.readouterr().out
+
+
+def test_plist_still_works_with_dry_run_flag(capsys):
+    assert daily.main(["plist", "--dry-run"]) == 0
+    assert plistlib.loads(capsys.readouterr().out.encode())["ProgramArguments"][1:] == [
+        "-m", "pipeline.daily"]
