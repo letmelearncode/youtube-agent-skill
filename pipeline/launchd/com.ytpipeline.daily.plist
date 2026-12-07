@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Template: __PYTHON__, __REPO__ and __HOME__ are placeholders.
+  Install (the pipeline never writes ~/Library or runs launchctl itself):
+    python -m pipeline.daily --plist > ~/Library/LaunchAgents/com.ytpipeline.daily.plist
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ytpipeline.daily.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.ytpipeline.daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>-m</string>
+    <string>pipeline.daily</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>9</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.config/yt-pipeline/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.config/yt-pipeline/launchd.log</string>
+</dict>
+</plist>
