@@ -150,7 +150,8 @@ ln -sf ../script.json <ep>/film/script.json       # relative to film/, so it poi
 ```
 
 All plugin scripts take `--project <ep>/film` and resolve **relative** paths (`--out`, `--audio`)
-against that folder; pass absolute paths for anything outside `film/` (R10).
+against that folder; give anything outside `film/` relative to `film/` (e.g. `../out/x`), never absolute:
+`burn_captions.py` crashes on an absolute `--out` (R20).
 
 Ask the owner for their takes. The owner records the approved script, one take per script `take`,
 and drops the files into `<ep>/raw/`. Wait for them, or for "clone week".
