@@ -1,7 +1,7 @@
 # Spec: genvideo, a generative AI video style pack and standalone Shorts pipeline (v2)
 
-Status: DRAFT, revised after review · 2026-12-08 · the §12 items are proposals until the owner
-confirms each in the owner's own words · implements the style-pack interface of
+Status: DRAFT, revised after review · 2026-12-08 · the §12 decisions are confirmed by the owner
+("Yes, record all three", 2026-12-08); approval to build is still the owner's separate word · implements the style-pack interface of
 `2026-12-08-profiles-spec.md` §4.3 · extends `2026-12-07-content-pipeline-spec.md`
 
 **No engine or pipeline code is written until the owner approves this spec.**
@@ -635,33 +635,33 @@ All external HTTP/SDK calls (Gemini TTS, Gemini image, Veo 3.1, YouTube Data API
   reroll loop exceed `max_rerolls_per_shot` or `max_episode_cost_usd`; call a paid provider from
   `overnight.py` or any `--dry-run`; keep a provider's audio track in the mix.
 
-## 12. Owner decisions (proposed: each needs the owner's own words before it counts)
+## 12. Owner decisions (confirmed by the owner, 2026-12-08: "Yes, record all three")
 
-The first draft listed these as "Decided". An agent may propose them, but only the owner can decide
-them. Each item below is a recommendation until the owner confirms it.
+The owner confirmed all eight items below as recommended. The bake-off spend (item 8) still
+runs only in an attended step, within the stated amount.
 
-1. **Video provider: recommended:** the Veo 3.1 family for the v2 initial build. That is one
+1. **Video provider: decided:** the Veo 3.1 family for the v2 initial build. That is one
    `GEMINI_API_KEY` / `<config_dir>/gemini.key` billing, Lite for `i2v` beats and Fast for `hero`
    beats, with keyframes made by Gemini image generation and reviewed before animation. The
    phase 3 bake-off confirms or changes the default. `ResellerProvider` (Kling and Seedance through
    one wallet API, Higgsfield first) is deferred post-v2.
-2. **Per-episode cost ceiling: recommended:** `$15.00` USD (`genvideo_max_episode_cost_usd = 15.0`),
+2. **Per-episode cost ceiling: decided:** `$15.00` USD (`genvideo_max_episode_cost_usd = 15.0`),
    `2` rerolls per shot (`genvideo_max_rerolls_per_shot = 2`), and `max_ai_clips = 12` per Short.
    The worked budget in §8.2 comes to about $8.40 for a 120 s Short. The cap does not fit Veo 3.1
    standard, which is not used.
-3. **Channel & upload structure for standalone Shorts: recommended:** **Same channel**
+3. **Channel & upload structure for standalone Shorts: decided:** **Same channel**
    (`youtube_category_id = "27"`, shared OAuth token and `api_audited` setting).
-4. **7-method vs 8-method engine interface (`cues`): recommended:** Keep the strict **7-method**
+4. **7-method vs 8-method engine interface (`cues`): decided:** Keep the strict **7-method**
    `profiles-spec` §4.3 interface and fold SFX cue extraction and audio mixing idempotently into
    `prepare(project)`. **This also answers motion2d spec §13 Q1:** if the owner confirms it here,
    motion2d phase 4 folds its `cues` step into `prepare` as well, so the two packs agree.
-5. **Loudness target: recommended:** **`-13.0 LUFS` / `-1.0 dBTP`** for `genvideo` Shorts, while
+5. **Loudness target: decided:** **`-13.0 LUFS` / `-1.0 dBTP`** for `genvideo` Shorts, while
    keeping **`-14.0 LUFS`** unchanged for `documentary` and `motion2d`.
-6. **Reference episode language & reviewer: recommended:** Either **`en-IN`** or **`hi-IN` (Hinglish)**
+6. **Reference episode language & reviewer: decided:** Either **`en-IN`** or **`hi-IN` (Hinglish)**
    is supported; language selection happens at `episode new` creation time, with owner review at
    Gates 1, 2 and 3 (and of the keyframe contact sheet before animation).
-7. **Disclosure for TTS-only documentaries: recommended:** mark any episode with `voice =
+7. **Disclosure for TTS-only documentaries: decided:** mark any episode with `voice =
    "gemini_tts"` as `containsSyntheticMedia = True` (§9 item 4). This changes documentary output,
    so it needs the owner's yes.
-8. **Bake-off spend: recommended:** approve about $10–20 at the start of phase 3 for the provider
+8. **Bake-off spend: decided:** approved, up to $20, at the start of phase 3 for the provider
    bake-off (§10).

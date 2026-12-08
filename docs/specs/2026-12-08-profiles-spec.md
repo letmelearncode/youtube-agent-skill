@@ -44,7 +44,10 @@ pipeline.
 - Translating or dubbing an existing episode. A Hindi episode is written in Hindi from the start.
   Dubbing can come later as its own spec.
 - Several languages in one film.
-- AI images. The v1 rule (spec 6d) holds for every style: sketch and animation styles draw in code.
+- AI images in v1 styles. The v1 rule (spec 6d) holds for `documentary` and `motion2d`: sketch and
+  animation styles draw in code. The one exception is the `genvideo` style pack of
+  `2026-12-08-generative-ai-video-spec.md` (v2), which carries its own disclosure, provenance and
+  cost rules. (Owner decision, 2026-12-08: "Yes, record all three".)
 - Pipeline B (recorded footage). Profiles apply to it later: category and language carry over,
   and style does not apply.
 
@@ -231,7 +234,7 @@ passing.
   shown at every gate.
 - Ask first: promoting a pack to stable (owner only); adding a pack kind beyond these three;
   any change to the engine interface.
-- Never: edit the cinematic-film plugin; use AI images; ship an experimental pack; score one
+- Never: edit the cinematic-film plugin; use AI images in any pack except `genvideo`; ship an experimental pack; score one
   language with another's rules; guess a speaking rate.
 
 ## 9. Open questions for the owner

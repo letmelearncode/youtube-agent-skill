@@ -572,6 +572,13 @@ else.
 1. **The `cues` method.** Add `cues(project)` as an eighth method of the style interface (the
    documentary engine maps it to `render.py --cues`), or fold it into `prepare`? The recommendation
    is to add it: it is explicit, and the overnight plan reads it like the other steps.
+   **Decided: fold it into `prepare`; the interface stays at 7 methods.**
+   - motion2d's `prepare` writes `film/sfx_cues.json`; the `cues` CLI command stays as a
+     convenience.
+   - The documentary engine's `prepare` runs `prep_assets.py`, then `render.py --cues`.
+   - genvideo does the same (genvideo spec §12 item 4).
+
+   (Owner decision, 2026-12-08: "Yes, record all three".)
 2. **Rupee formatting.** On screen: `₹4,200 crore` (recommended for an international English
    audience), or Indian grouping `₹42,00,00,000` where the exact figure matters? Both will exist.
    Which is the default?
