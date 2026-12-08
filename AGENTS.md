@@ -72,11 +72,42 @@ necessary, not sufficient:
 | `python -m pipeline.package.ready --episode <slug>` | after Gate 3 | anything over YouTube's limits |
 | `python -m pipeline.doctor` | every session | setup problems; WARN when `api_audited` is true with no lock-test record |
 
+## Quality evals: scores, not gates
+
+`python -m pipeline.evals --episode <slug>` scores an episode 0-100 on three things and writes
+`reports/evals.json` (every measurement) and `reports/evals.txt` (a short summary):
+
+| Section | Measures | Run it |
+| --- | --- | --- |
+| facts | each number in a sourced line's `text`/`typed`, looked for on the cited page (fetched once, cached in `reports/evals/sources/`) | before Gate 1: `--only facts` |
+| visuals | per still: emptiness (share near the board colour), detail coverage, smallest text at 1080p, text contrast, missing-glyph boxes, blurred dead bands | before Gate 2 on the probes: `--only visuals --stills film/out/probe`; after the overnight run on the final film and Shorts |
+| audio | integrated loudness and true peak of `mix.m4a` and `final.mp4` (YouTube plays at -14 LUFS), overlaps and dead air between lines, silences inside a line | after the overnight run |
+
+Before Gate 3, run it with no `--only` and show the summary with the final cut.
+
+Read the scores as pointers, not verdicts: nothing blocks on them, and a clean run is not approval.
+Trust a section only where its calibration line says it **separates**: the visual score is checked
+against the owner's labelled rejections in `reports/evals/labelled/` of 2026-W50 (the sparse first
+scene, the crop-mode Shorts with blur bands, the caption with the rupee sign as a box), and the
+facts score only against a synthetic copy of the script with every number shifted, because no script
+has been rejected yet. No audio has been rejected yet either, so its targets are the platform's.
+`tests/test_evals.py` fails if the W50 rejections ever stop scoring below the approvals.
+
+When the owner rejects something at a gate, save the rejected still and its approved replacement
+into that episode's `reports/evals/labelled/` (add both to `labels.json`), re-run, and change the
+eval until the new pair separates too.
+
+Some sites refuse automated fetches (Business Standard answers 403): those lines are listed as
+unverified, never passed. Save the page's text as `reports/evals/sources/<id>.txt` to check them.
+For what code cannot judge (does the frame show the line's story), the run writes one prompt per
+still to `reports/evals/model_rubric.json`; if you can see images, answer it per still in
+`reports/evals/model_scores.json` and re-run to fold the scores in.
+
 ## What went wrong once, and what now catches it
 
 | Week | What reached the owner | Now caught by |
 | --- | --- | --- |
-| 2026-W50 | a sparse first scene the owner called "low quality" | the look-at-it loop (judgement; no code check) |
+| 2026-W50 | a sparse first scene the owner called "low quality" | the look-at-it loop, and the visual eval's emptiness and detail scores (a pointer, not a gate) |
 | 2026-W50 | the rupee sign as a box in the burned captions | `filmcheck fonts` and `glyphs` (also in the overnight run) |
 | 2026-W50 | Shorts letterboxed in a blur band, then clipped in native mode | the portrait layout plus `filmcheck frames` |
 | 2026-W50 | a Gemini key hard-coded in a repo file | the pre-commit key scan |
