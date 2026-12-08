@@ -163,7 +163,7 @@ def test_atomic_write_leaves_no_temp_files(cfg):
     ep = make(cfg)
     ep.advance("researched")
     assert sorted(p.name for p in ep.folder.iterdir() if p.is_file()) == [
-        "script.json", "sources.md", "state.json"]
+        "profile.toml", "script.json", "sources.md", "state.json"]
 
 
 @pytest.mark.parametrize("url", [

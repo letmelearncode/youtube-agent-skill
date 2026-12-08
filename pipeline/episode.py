@@ -7,7 +7,13 @@ gate 2 at scene_built, gate 3 at shorts_rendered). Recorded errors and
 sub-step progress belong to the current state: every successful transition
 and every reset-to clears both.
 
-    python -m pipeline.episode new <slug> [--pipeline A]
+Each episode has a profile (category, language, style; pipeline.profile), written to
+profile.toml by `new` and fixed once the episode leaves `proposed`: to change it, reset-to
+proposed, then `profile`. `new` refuses more than one pack that is not stable, and gate 3 refuses
+any experimental pack (it can be built and judged, never shipped).
+
+    python -m pipeline.episode new <slug> [--pipeline A] [--category C] [--language L] [--style S]
+    python -m pipeline.episode profile <slug> [--category C] [--language L] [--style S]
     python -m pipeline.episode status <slug>
     python -m pipeline.episode list
     python -m pipeline.episode approve <slug> <gate> [--note TEXT]
@@ -95,13 +101,26 @@ class Episode:
     # -- construction -------------------------------------------------------
     @classmethod
     def create(cls, cfg: Config, slug: str, pipeline: str = "A",
-               when: date | None = None) -> "Episode":
+               when: date | None = None, category: str | None = None,
+               language: str | None = None, style: str | None = None) -> "Episode":
+        from pipeline import profile
         if not _SLUG_RE.match(slug):
             raise EpisodeError(f"invalid slug {slug!r}: use lowercase letters, digits and hyphens")
         iso = (when or date.today()).isocalendar()
         folder = cfg.episodes_dir / f"{iso.year}-W{iso.week:02d}-{slug}"
         if folder.exists():
             raise EpisodeError(f"episode folder already exists: {folder}")
+        # Check the profile before creating anything, so a bad choice leaves no half-made folder.
+        choice = {"category": category or profile.DEFAULTS["category"],
+                  "language": language or profile.DEFAULTS["language"],
+                  "style": style or profile.DEFAULTS["style"]}
+        try:
+            shaky = profile.resolve(choice).non_stable()
+        except profile.ProfileError as e:
+            raise EpisodeError(str(e)) from None
+        if len(shaky) > 1:
+            raise EpisodeError("one new axis per episode: " + " and ".join(p.label() for p in shaky)
+                               + " are not stable; use at most one")
         for sub in SUBDIRS:
             (folder / sub).mkdir(parents=True)
         (folder / "sources.md").write_text("# Sources\n")
@@ -113,6 +132,7 @@ class Episode:
             "history": [{"state": "proposed", "at": now}], "approvals": {}, "errors": [],
         })
         ep._save()
+        profile.write(folder, **choice)
         return ep
 
     @classmethod
@@ -219,6 +239,12 @@ class Episode:
         if self.state != needed:
             raise EpisodeError(f"gate {gate} can only be approved at {needed}; "
                                f"{self._folder.name} is {self.state}")
+        if gate == 3:
+            experimental = [p.label() for p in self.profile().packs() if p.status == "experimental"]
+            if experimental:
+                raise EpisodeError("gate 3 blocked: an experimental pack is never shipped ("
+                                   + ", ".join(experimental) + "). Only the owner can promote it, "
+                                   "in its pack.toml, after its reference episode passes all three gates")
         if gate == 1:
             from pipeline.sources import check_folder
             problems = check_folder(self._folder)
@@ -247,6 +273,29 @@ class Episode:
             raise EpisodeError(f"voice must be one of {VOICES}, got {mode!r}")
         self._d["voice"] = mode
         self._save()
+
+    def profile(self):
+        """The episode's pipeline.profile.Profile (the defaults when it has no profile.toml)."""
+        from pipeline import profile
+        try:
+            return profile.load(self._folder)
+        except profile.ProfileError as e:
+            raise EpisodeError(str(e)) from None
+
+    def set_profile(self, category: str | None = None, language: str | None = None,
+                    style: str | None = None):
+        """Change the profile; only while proposed (reset-to proposed first, which clears the gates)."""
+        from pipeline import profile
+        if self.state != "proposed":
+            raise EpisodeError(f"the profile is fixed once an episode leaves proposed; "
+                               f"{self._folder.name} is {self.state}. Run reset-to proposed first "
+                               "(it clears every gate)")
+        current, _ = profile.read_choice(self._folder)
+        try:
+            return profile.write(self._folder, category or current["category"],
+                                 language or current["language"], style or current["style"])
+        except profile.ProfileError as e:
+            raise EpisodeError(str(e)) from None
 
     def set_look(self, name: str) -> None:
         self._d["look"] = name
@@ -292,6 +341,12 @@ def _describe(ep: Episode) -> str:
         f"  voice: {ep.voice}  look: {ep.look or '-'}  video_id: {ep.video_id or '-'}",
         f"  approvals: {', '.join(sorted(d['approvals'])) or '-'}",
     ]
+    try:
+        prof = ep.profile()
+        lines.append(f"  profile: {prof.describe()}")
+        lines += [f"  check off: {c}" for c in prof.checks_off()]
+    except EpisodeError as e:
+        lines.append(f"  profile: BROKEN: {e}")
     if d["errors"]:
         last = d["errors"][-1]
         lines.append(f"  last error ({last['step']}): {last['error']}")
@@ -302,13 +357,20 @@ def _run(args: argparse.Namespace) -> None:
     cfg = load_config(Path(args.config) if args.config else None)
     cmd = args.cmd
     if cmd == "new":
-        ep = Episode.create(cfg, args.slug, pipeline=args.pipeline)
+        ep = Episode.create(cfg, args.slug, pipeline=args.pipeline, category=args.category,
+                            language=args.language, style=args.style)
         print(ep.folder)
+        print(f"  profile: {ep.profile().describe()}")
     elif cmd == "list":
         if cfg.episodes_dir.is_dir():
             for f in sorted(cfg.episodes_dir.iterdir()):
                 if (f / "state.json").exists():
-                    print(f"{f.name}\t{Episode.load(cfg, str(f)).state}")
+                    ep = Episode.load(cfg, str(f))
+                    try:
+                        prof = ep.profile().describe()
+                    except EpisodeError as e:
+                        prof = f"BROKEN profile: {e}"
+                    print(f"{f.name}\t{ep.state}\t{prof}")
     else:
         ep = Episode.load(cfg, args.slug)
         if cmd == "status":
@@ -330,6 +392,9 @@ def _run(args: argparse.Namespace) -> None:
         elif cmd == "look":
             ep.set_look(args.name)
             print(f"{ep.folder.name}: look {ep.look}")
+        elif cmd == "profile":
+            prof = ep.set_profile(args.category, args.language, args.style)
+            print(f"{ep.folder.name}: profile {prof.describe()}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -337,6 +402,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", help="path to config.toml")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new"); p.add_argument("slug"); p.add_argument("--pipeline", default="A")
+    for q in (p, prof := sub.add_parser("profile")):
+        q.add_argument("--category"); q.add_argument("--language"); q.add_argument("--style")
+    prof.add_argument("slug")
     sub.add_parser("list")
     sub.add_parser("status").add_argument("slug")
     p = sub.add_parser("approve"); p.add_argument("slug"); p.add_argument("gate", type=int)

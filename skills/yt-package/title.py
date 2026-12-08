@@ -4,6 +4,7 @@
     python3 title.py --title "..." --thumb "AI RAN IT"
     python3 title.py titles.txt            # one per line, ranked
     python3 title.py --title "..." --json
+    python3 title.py --language hi-IN titles.txt   # "no scoring rules for hi-IN" unless its pack has them
 
 The pairing is the unit, not the title. A title that repeats the thumbnail text wastes half the
 click surface, and that is the single most common mistake this checks for.
@@ -62,8 +63,31 @@ def show(r):
     for k, m in r["issues"]: print(f"    x  {k:<12} {m}")
     for m in r["good"]:      print(f"    ok              {m}")
 
+RULES = "en"   # the rule set this script implements: English hooks and titles
+
+
+def _language(a):
+    """--language L: score only when L's language pack lists these rules (pipeline.profile).
+
+    Without them, say so and exit 0: a hook or title is never scored with another language's rules."""
+    if "--language" not in a:
+        return a
+    i = a.index("--language")
+    if i + 1 >= len(a):
+        print("--language needs a pack name, e.g. --language en-IN"); sys.exit(2)
+    lang, a = a[i + 1], a[:i] + a[i + 2:]
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    from pipeline.profile import ProfileError, load_pack
+    try:
+        pack = load_pack("language", lang)
+    except ProfileError as e:
+        print(e); sys.exit(2)
+    if RULES not in pack["scorers"]:
+        print(f"no scoring rules for {lang}"); sys.exit(0)
+    return a
+
 def main():
-    a = sys.argv[1:]
+    a = _language(sys.argv[1:])
     as_json = "--json" in a; a = [x for x in a if x != "--json"]
     thumb = a[a.index("--thumb") + 1] if "--thumb" in a else None
     if "--title" in a:

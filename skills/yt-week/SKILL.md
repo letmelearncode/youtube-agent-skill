@@ -100,6 +100,11 @@ Run this when the owner starts the week with no open `proposed` episodes.
 $PY -m pipeline.episode new <slug> --pipeline A     # creates episodes/<ISO-year>-W<week>-<slug>/
 ```
 
+With no flags the episode gets the default profile: `business`, `en-IN`, `documentary`. For
+another category, language or style add `--category`, `--language` or `--style` (one pack that is
+not stable at most; see "Profiles" in AGENTS.md). The topic framing above is the business
+category's `packs/categories/business/brief.md`: for another category, read its brief instead.
+
 Slugs are lowercase words joined by hyphens (`jio-400m`). Then go to section 4 for both.
 
 ## 4. Research and script (`proposed`)
@@ -117,7 +122,8 @@ Slugs are lowercase words joined by hyphens (`jio-400m`). Then go to section 4 f
 
 ## 5. Gate 1: script and facts
 
-Show the owner, in this order: the script (beat by beat, with the runtime at 150 words per minute),
+Show the owner, in this order: the script (beat by beat, with the runtime at the language pack's `words_per_minute`, 150 for
+en-IN; a pack with 0 shows the runtime as unmeasured),
 the hook panel with the two best hooks and their scores, and the output of
 `$PY -m pipeline.sources --episode <slug>` (it must be clean; show it either way), and the facts
 line of `$PY -m pipeline.evals --episode <slug> --only facts`: every number it lists as not on the

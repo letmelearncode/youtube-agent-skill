@@ -103,6 +103,29 @@ For what code cannot judge (does the frame show the line's story), the run write
 still to `reports/evals/model_rubric.json`; if you can see images, answer it per still in
 `reports/evals/model_scores.json` and re-run to fold the scores in.
 
+## Profiles: category, language, style
+
+Every episode has a profile: a category (what the channel covers), a language (what is spoken and
+captioned) and a style (how it is drawn), each from a pack under `packs/`
+(`docs/specs/2026-12-08-profiles-spec.md`). The defaults are `business`, `en-IN` and
+`documentary`, which reproduce the pipeline as it was before profiles.
+
+```bash
+$PY -m pipeline.episode new <slug> [--category C] [--language L] [--style S]
+$PY -m pipeline.episode status <slug>       # shows the profile and every check it turns off
+$PY -m pipeline.profile list                # every pack and its status
+```
+
+- Read the pack files, not fixed text: the category's `brief.md` and `sources.toml`, the language's
+  `voice.md` and `words_per_minute`, the style's `reference_doc`.
+- A pack is `experimental` until its reference episode passes all three gates and the owner promotes
+  it. An episode may use at most one pack that is not stable, and gate 3 refuses an experimental
+  pack: it can be built and judged, never shipped.
+- A check a pack turns off (`factual = false`, a language with no scorers, an unmeasured speaking
+  rate) is shown by `episode status`. Show it to the owner at every gate.
+- The profile is fixed once the episode leaves `proposed`. To change it: `reset-to proposed` (which
+  clears every gate), then `episode profile <slug> --language ...`.
+
 ## What went wrong once, and what now catches it
 
 | Week | What reached the owner | Now caught by |

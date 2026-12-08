@@ -11,6 +11,10 @@ and unknown or missing ids are reported, never skipped.
 
     python -m pipeline.sources --episode <slug>
 
+The episode's category pack (pipeline.profile) can add to this: a source whose
+URL is on its `never` list is a problem, and a category that declares
+factual = false skips the check entirely and says so.
+
 Exits 1 and prints each problem when there are any, 0 when clean, 2 on an
 episode error. Add `--config PATH` to use another config.toml.
 """
@@ -21,6 +25,7 @@ import sys
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlparse
 
 NUMBER_FIELDS = ("text", "spoken", "typed")
 _SOURCE_RE = re.compile(
@@ -85,8 +90,36 @@ def unsourced_lines(script: dict, sources: dict[str, Source]) -> list[tuple[int,
     return problems
 
 
+def banned_sources(sources: dict[str, Source], never: list[str]) -> list[str]:
+    """Sources whose URL is on one of the `never` domains (or a subdomain of one)."""
+    out = []
+    for s in sources.values():
+        host = (urlparse(s.url).hostname or "").lower()
+        hit = next((d for d in never if host == d or host.endswith("." + d)), None)
+        if hit:
+            out.append(f"source {s.id}: {hit} never counts as a source in this category ({s.url})")
+    return out
+
+
+def skip_reason(folder: Path) -> str | None:
+    """Why the check does not run for this episode (its category declares factual = false), else None."""
+    from pipeline import profile
+    prof = profile.load(folder)
+    if prof.category["factual"] is False:
+        return f"sources check skipped: category {prof.category.name} declares factual = false"
+    return None
+
+
 def check_folder(folder: Path) -> list[str]:
-    """All problems for an episode folder, as printable strings; [] when clean."""
+    """All problems for an episode folder, as printable strings; [] when clean or when the
+    episode's category declares factual = false (skip_reason says so)."""
+    from pipeline import profile
+    try:
+        prof = profile.load(folder)
+    except profile.ProfileError as e:
+        return [f"profile: {e}"]
+    if prof.category["factual"] is False:
+        return []
     try:
         sources = parse_sources((folder / "sources.md").read_text())
     except FileNotFoundError:
@@ -99,7 +132,8 @@ def check_folder(folder: Path) -> list[str]:
         return [f"{folder / 'script.json'} not found"]
     except json.JSONDecodeError as e:
         return [f"script.json is not valid JSON: {e}"]
-    return [f"line {i}: {why}" for i, why in unsourced_lines(script, sources)]
+    return (banned_sources(sources, prof.never_domains())
+            + [f"line {i}: {why}" for i, why in unsourced_lines(script, sources)])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -112,10 +146,14 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         cfg = load_config(Path(args.config) if args.config else None)
-        problems = check_folder(Episode.load(cfg, args.episode).folder)
+        folder = Episode.load(cfg, args.episode).folder
+        problems = check_folder(folder)
+        reason = None if problems else skip_reason(folder)
     except EpisodeError as e:
         print(e)
         return 2
+    if reason:
+        print(reason)
     for p in problems:
         print(p)
     return 1 if problems else 0

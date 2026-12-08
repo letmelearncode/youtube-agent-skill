@@ -1,6 +1,6 @@
 # Spec: Episode profiles (category, language, style)
 
-Status: DRAFT for owner review · 2026-12-08 · extends `2026-12-07-content-pipeline-spec.md`
+Status: APPROVED by the owner, 2026-12-08 ("Approve, start phase 1") · extends `2026-12-07-content-pipeline-spec.md`
 
 ## 1. Objective
 

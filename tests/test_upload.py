@@ -51,7 +51,9 @@ def test_body_always_private(cfg):
     assert b["status"]["privacyStatus"] == "private"
     assert b["status"]["selfDeclaredMadeForKids"] is False
     assert b["snippet"] == {"title": "Jio at 400M", "description": ep.meta("description.md"),
-                            "tags": ["jio", "telecom"], "categoryId": "27"}
+                            "tags": ["jio", "telecom"], "categoryId": "27",
+                            # the one change profiles make to the default body (profiles spec §1, §5.5)
+                            "defaultLanguage": "en", "defaultAudioLanguage": "en"}
     assert CREDITS in b["snippet"]["description"]
     _no_publish_at(b)
 

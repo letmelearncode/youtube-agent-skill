@@ -8,6 +8,7 @@ that leaks at the dead one, and averaging hides that.
     python3 hookscore.py hooks.txt            # one hook per line, ranked
     python3 hookscore.py --hook "one line"    # score a single hook
     python3 hookscore.py --json hooks.txt     # machine-readable
+    python3 hookscore.py --language hi-IN hooks.txt   # "no scoring rules for hi-IN" unless its pack has them
 
 WHAT THIS CAN AND CANNOT TELL YOU. Measured against 74 real short-form hooks (first 15 seconds of
 auto-captions, top-8 and bottom-8 by views across five channels): it separates deliberately bad
@@ -102,8 +103,31 @@ FIX = {
  "BREVITY": "9 to 24 words. Read it out loud and stop where you run out of breath",
 }
 
+RULES = "en"   # the rule set this script implements: English hooks and titles
+
+
+def _language(a):
+    """--language L: score only when L's language pack lists these rules (pipeline.profile).
+
+    Without them, say so and exit 0: a hook or title is never scored with another language's rules."""
+    if "--language" not in a:
+        return a
+    i = a.index("--language")
+    if i + 1 >= len(a):
+        print("--language needs a pack name, e.g. --language en-IN"); sys.exit(2)
+    lang, a = a[i + 1], a[:i] + a[i + 2:]
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    from pipeline.profile import ProfileError, load_pack
+    try:
+        pack = load_pack("language", lang)
+    except ProfileError as e:
+        print(e); sys.exit(2)
+    if RULES not in pack["scorers"]:
+        print(f"no scoring rules for {lang}"); sys.exit(0)
+    return a
+
 def main():
-    a = sys.argv[1:]
+    a = _language(sys.argv[1:])
     as_json = "--json" in a
     a = [x for x in a if x != "--json"]
     if "--hook" in a:

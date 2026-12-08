@@ -1,0 +1,13 @@
+# Language pack: Indian English (today's values). See docs/specs/2026-12-08-profiles-spec.md §4.2.
+status = "stable"
+owner_promoted_at = "2026-12-08"
+reference_episode = "2026-W50-jio-400m"
+bcp47 = "en-IN"
+script = "Latin"
+tts_locale = "en-IN"
+tts_style = "steady Indian English accent"
+caption_language = "en"
+caption_name = "English"
+youtube_default_language = "en"
+words_per_minute = 150            # the rate the skills used before profiles; re-measure with measure-wpm
+scorers = ["en"]                  # skills/yt-script/hookscore.py and skills/yt-package/title.py

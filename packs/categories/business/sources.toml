@@ -1,0 +1,15 @@
+# What counts as a source for business episodes (yt-research reads this; pipeline.sources checks `never`).
+
+primary = [
+  "company filings and annual reports",
+  "regulator and exchange releases",
+  "court records",
+  "the company's own announcements",
+]
+secondary = "reputable reporting that names its own primary source"
+
+# Sources from these domains never count: another channel's video or a social post is not a document.
+never = [
+  "youtube.com", "youtu.be", "x.com", "twitter.com", "instagram.com",
+  "facebook.com", "tiktok.com", "reddit.com",
+]

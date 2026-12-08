@@ -1,0 +1,7 @@
+# Category pack: business case studies (today's channel). See docs/specs/2026-12-08-profiles-spec.md §4.1.
+status = "stable"
+owner_promoted_at = "2026-12-08"
+reference_episode = "2026-W50-jio-400m"
+youtube_category_id = "27"        # Education
+factual = true                    # false would turn off the Gate 1 sources check, and say so
+default_shorts = 3

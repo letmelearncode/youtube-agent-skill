@@ -10,7 +10,7 @@ def by_name(cfg):
 def test_check_names(cfg):
     assert [c.name for c in doctor.checks(cfg)] == [
         "ffmpeg", "plugin", "cinematic_python", "pipeline_python", "config_file",
-        "oauth_token", "elevenlabs_key", "disk_space", "api_audit",
+        "oauth_token", "elevenlabs_key", "disk_space", "api_audit", "packs",
     ]
 
 
