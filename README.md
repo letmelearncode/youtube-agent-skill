@@ -77,6 +77,81 @@ python3 skills/yt-retention/retention.py retention.csv         # where they left
 python3 skills/yt-viral/swipe.py collected.json --min 2.0      # outliers by own-channel multiple
 ```
 
+## Pipeline
+
+On top of the eleven skills sits a weekly production pipeline for a business case-study channel:
+two skills (`/yt-week` drives the week, `/yt-research` does sources-first research) and a Python
+package, `pipeline/`, that holds each episode's state and renders it. The owner approves at three
+gates; **nothing is ever made public by the pipeline**, and uploads are `private`.
+
+### Setup commands
+
+```bash
+# one-time setup
+python3 -m venv ~/.venvs/yt-pipeline && ~/.venvs/yt-pipeline/bin/pip install -r pipeline/requirements.txt
+~/.venvs/yt-pipeline/bin/python -m pipeline.youtube.auth          # browser OAuth, stores token in ~/.config/yt-pipeline/
+~/.venvs/yt-pipeline/bin/python -m pipeline.doctor                # checks venvs, ffmpeg, plugin path, token, keys, disk
+
+# per episode (normally driven by /yt-week, all runnable by hand)
+python -m pipeline.episode new jio-400m --pipeline A              # creates episodes/2026-W50-jio-400m/
+python -m pipeline.episode status jio-400m                        # state, voice, look, video_id, approvals, last error
+python -m pipeline.voice.clone --episode jio-400m                 # clone-week fallback narration into film/audio/takes/
+python -m pipeline.overnight [--dry-run]                          # render queue for packaged episodes (see below)
+python -m pipeline.shorts.render --episode jio-400m               # 9:16 renders of the chosen spans
+python -m pipeline.youtube.upload --episode jio-400m              # dry run; --live needs api_audited = true
+python -m pipeline.youtube.retention --episode jio-400m           # pulls retention, runs retention.py (--dry-run: read only)
+
+# tests
+~/.venvs/yt-pipeline/bin/python -m pytest -q
+```
+
+Run `python -m pipeline.<module> --help` for any of them.
+
+The overnight queue refuses an episode whose `film/` has not been through `prep_assets.py`, and
+runs every plugin command under a time limit, killing the whole process group when it runs over:
+the full render gets `render_timeout_minutes` (default 360), every other step
+`step_timeout_minutes` (default 30). Set either in `~/.config/yt-pipeline/config.toml`. A refused
+or timed-out episode is recorded in its `status` and the queue moves on to the next one.
+
+### The weekly rhythm
+
+| When | Step | Owner |
+| --- | --- | --- |
+| Monday | Read last four retention reports and `/yt-viral` output; propose 4 topics with the angle, the one turning point, and why it fits | Picks 2 (5 min) |
+| Monday-Tuesday | `/yt-research` then `/yt-script` (5 hooks scored, script with sources) for both | **Gate 1** for both (60 min) |
+| Tuesday-Wednesday | Owner records narration (or marks clone week); scene build; probes; 30-s draft | Record (60 min), **Gate 2** (30 min) |
+| Overnight | Full render, sound, captions, Shorts | none |
+| Thursday | Final watch, choose title from top 3, upload from `UPLOAD.md`, publish and schedule in Studio | **Gate 3** (30 min) |
+| +72 h | Retention pulled, report written | none |
+
+### Owner's one-time setup
+
+1. **Venv.** `python3 -m venv ~/.venvs/yt-pipeline`, then install `pipeline/requirements.txt` as above.
+   The `cinematic-film` plugin runs in its own venv (`~/claude-folder/.venv-cinematic`).
+2. **Google Cloud and OAuth.** Follow [`docs/api-audit/README.md`](docs/api-audit/README.md), Owner
+   prerequisites: a Cloud project with the YouTube Data API v3 and YouTube Analytics API enabled, the
+   consent screen set to "In production" (so the refresh token does not expire after 7 days), a
+   Desktop OAuth client saved as `~/.config/yt-pipeline/client_secret.json`, then
+   `python -m pipeline.youtube.auth`.
+3. **The lock test.** Upload one short test clip through the API as private, try to make it public in
+   Studio, then delete it, as that README describes. Keep `api_audited = false` in
+   `~/.config/yt-pipeline/config.toml` until the lock is shown not to apply or an audit is approved.
+   Until then uploads are manual from each episode's `UPLOAD.md`.
+4. **Install the daily job** (published check, retention pull at +72 h). The job never writes to
+   `~/Library` itself:
+
+   ```bash
+   python -m pipeline.daily plist > ~/Library/LaunchAgents/com.ytpipeline.daily.plist
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ytpipeline.daily.plist
+   ```
+
+   Logs go to `~/.config/yt-pipeline/daily.log`. `python -m pipeline.daily --dry-run` makes the same
+   YouTube reads and prints what it would change, without changing or logging anything.
+5. **Check the machine.** `python -m pipeline.doctor` prints one line per check, `ok` or `FAIL` with
+   the fix: ffmpeg, the plugin path, both venvs, `config.toml`, the OAuth token (mode 0600), and
+   **about 20 GB of free disk** (a render queue needs the room). `elevenlabs_key` and `api_audit` are
+   informational; the key is only needed for clone weeks.
+
 ## The fine print
 
 The part most packs leave out.
