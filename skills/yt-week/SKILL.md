@@ -119,8 +119,10 @@ Slugs are lowercase words joined by hyphens (`jio-400m`). Then go to section 4 f
 
 Show the owner, in this order: the script (beat by beat, with the runtime at 150 words per minute),
 the hook panel with the two best hooks and their scores, and the output of
-`$PY -m pipeline.sources --episode <slug>` (it must be clean; show it either way). Then ask, and end
-the turn: **Gate 1: approve the script and the facts?**
+`$PY -m pipeline.sources --episode <slug>` (it must be clean; show it either way), and the facts
+line of `$PY -m pipeline.evals --episode <slug> --only facts`: every number it lists as not on the
+cited page, or as unverified because the site refused the fetch, is one to read and fix or
+explain before asking. Then ask, and end the turn: **Gate 1: approve the script and the facts?**
 
 On an explicit yes:
 
@@ -247,6 +249,13 @@ $PY -m pipeline.filmcheck fonts --episode <slug>     # copies scene.py's caption
 $PY -m pipeline.filmcheck glyphs --episode <slug>    # exit 0: every caption character has a glyph
 ```
 
+   Then score the probe stills, and look again at the lowest five it names (sparse, small text, low
+   contrast, a glyph box, a dead band). It is a score, not a pass: it narrows where to look.
+
+```bash
+$PY -m pipeline.evals --episode <slug> --only visuals --stills film/out/probe
+```
+
 4. **The 30-second draft.**
 
 ```bash
@@ -333,7 +342,9 @@ any step that runs past its limit (render 6 h, other steps 30 min; `render_timeo
 
 ## 9. Gate 3 and hand-off (next session: `shorts_rendered`)
 
-Confirm `status` shows `shorts_rendered` and no last error. Show the owner: `out/final.mp4`, the top
+Confirm `status` shows `shorts_rendered` and no last error. Run `$PY -m pipeline.evals --episode
+<slug>` (facts, a frame per line of the final film and of each Short, loudness and pacing) and
+include its summary, `reports/evals.txt`, in what you show. Show the owner: `out/final.mp4`, the top
 three titles with their scores (read `<ep>/reports/titles.txt`), `out/thumbnail.jpg`, the Shorts in `out/shorts/`,
 and `film/credits.md`. Ask and end the turn: **Gate 3: approve the final cut, the title and the
 thumbnail?** If they change the title, edit `meta/title.txt`; if they want a different thumbnail
