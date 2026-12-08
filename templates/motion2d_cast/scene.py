@@ -108,8 +108,8 @@ def _acting_world(film: Film, doc):
         (doc.L(7) + 1.0, "say", doc.L(7) + 5.0),
     ])
 
-    p1 = w.add(Cast.person("jamshedji", x=1515, y=750, scale=0.46, facing=1, id="act-jamshedji"))
-    p2 = w.add(Cast.person("arthur", x=1685, y=750, scale=0.46, facing=-1, id="act-arthur"))
+    p1 = w.add(Cast.person("jamshedji", x=1535, y=750, scale=0.46, facing=1, id="act-jamshedji"))
+    p2 = w.add(Cast.person("arthur", x=1665, y=750, scale=0.46, facing=-1, id="act-arthur"))
     t_hs = doc.L(7) + 0.2
     p1.act([(t_hs, "shake_hands", "act-arthur"), (t_hs + 1.2, "expression", "happy")])
     p2.act([(t_hs, "shake_hands", "act-jamshedji"), (t_hs + 1.2, "expression", "happy")])

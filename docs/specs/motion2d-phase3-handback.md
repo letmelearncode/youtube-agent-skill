@@ -1,6 +1,6 @@
 # motion2d phase 3: characters — hand-back report
 
-Status: **Ready for reviewer and owner look-gate inspection (unapproved).**
+Status: **Ready for reviewer re-inspection (all 5 Must-fix items from `docs/specs/motion2d-phase3-review.md` resolved; unapproved).**
 Branch: `feat/motion2d-chars` (cut from `feat/motion2d-library` / brief `7ddf2ec`).
 
 ## 1. What was built
@@ -27,13 +27,21 @@ Branch: `feat/motion2d-chars` (cut from `feat/motion2d-library` / brief `7ddf2ec
 - `ec89a10` `feat(motion2d): phase 3 character rig, outfits, poses, IK, acting, and cast sheet`
 - `93ed2e5` `docs(motion2d): add phase 3 hand-back report`
 - `acd0e54` `fix(motion2d): refine wrapped turban and full beard, rename Jamshedji`
-- `HEAD` `feat(motion2d): add flat-tone 2.5D cel-shading depth across characters`
+- `7727899` `feat(motion2d): add flat-tone 2.5D cel-shading depth across characters`
+- `HEAD` `fix(motion2d): resolve phase 3 review must-fix pose, headwear, sari, and gait items`
+
+### Review Must-Fix Resolutions (`motion2d-phase3-review.md`)
+1. **Handshake grip & arm placement (`acting.py`, `parts.py`, `templates/motion2d_cast/scene.py`):** Solved both partners symmetrically to one shared world grip point (`_resolve_handshake_grip` at natural waist/elbow height `leg_height + spine_len * 0.45`), extended `side="l"` for left-facing partners so Arthur's handshake arm never crosses his torso (with off-arm resting cleanly), drew a two-tone interlocked hand clasp at the grip point, and spaced `act-jamshedji`/`act-arthur` at `(1535, 1665)` within comfortable arm reach. Added `test_handshake_hands_meet_within_six_units_and_headwear_and_run_settle` verifying the two hand grip points meet within `<= 6.0` units at `scale=1.0`.
+2. **Headwear seating (`parts.py`):** Lowered and seated `cap`, `topi`, and `top_hat` inside the head bone's frame so their lower rims touch/overlap the head outline (and raised `bob` back hair to `-h * 0.94` + added a subtle `paper_d` rim on `topi` for `slump`). Exported `headwear_rim_points()` and added geometry + rendered-pixel seam checks across all 15 poses in `tests/motion2d/test_chars.py`.
+3. **Raised near arm clearing the face (`poses.py`, `parts.py`):** Adjusted `wave` (`upper_arm_r=-98`, `forearm_r=-68`) and `cheer` (open V-arms: `upper_arm_l=-140`, `upper_arm_r=140`) outside the face contour, and drew the near arm behind the head whenever `hand_r` rises above `shoulder_r` (except `think` and `facepalm`). Added face-clearance assertion for `wave` and `cheer`.
+4. **Single-drape sari (`parts.py`):** Removed orange trouser tubes when `clothes == "sari"` (showing slim lower ankles + shoes underneath) and added `_draw_sari_drape`, which wraps one continuous skirt drape with pleat shadow and accent hem border dynamically across both knees and ankles as the character strides or sits.
+5. **Non-sliding walk/run blend-out (`poses.py`, `acting.py`):** Kept the planted foot locked via leg IK throughout `walk_gait` blends and during the final `0.18 s` `fade_out` (`plant_wx` frozen in world X), easing only the swing foot and upper body toward `idle`, followed by a `0.18 s` post-arrival settle where the landed foot stays locked while the trailing foot steps into `idle`. Added a 60 fps regression check covering `kenji` `run_to` `[2.32, 2.68]` (including `t=2.45`).
 
 ## 3. Verification output
 
 ### Full pytest suite (`~/.venvs/yt-pipeline/bin/python -m pytest -q`)
 ```
-378 passed, 1 deselected in 40.80s
+379 passed, 1 deselected in 55.65s
 ```
 
 ### Engine checks & bench (`~/claude-folder/.venv-cinematic/bin/python -m motion2d.cli ...`)
@@ -43,7 +51,7 @@ prepare:   fonts: 6 roles into .../templates/motion2d_cast/fonts
 selfcheck: ok   bounds hold and frames are order-independent at 640x360
 lint:      ok   no lint warnings
 texts:     exit 0 (29 strings, all glyphs present)
-bench:     {"size": [2560, 1440], "frames": 68, "mean_ms": 11.26, "p95_ms": 14.05, "worst_ms": 18.9, "worst_t": 47.0}
+bench:     {"size": [2560, 1440], "frames": 204, "mean_ms": 8.95, "p95_ms": 10.93, "worst_ms": 23.55, "worst_t": 12.67}
 ```
 
 ## 4. Contact sheet

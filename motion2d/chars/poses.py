@@ -64,12 +64,12 @@ POSES: dict[str, dict[str, float]] = {
     "wave": {
         "head": -5.0,
         "upper_arm_l": 8.0, "forearm_l": -12.0,
-        "upper_arm_r": -142.0, "forearm_r": -26.0, "hand_r": 12.0,
+        "upper_arm_r": -98.0, "forearm_r": -68.0, "hand_r": 12.0,
     },
     "cheer": {
         "chest": -5.0, "head": -7.0, "root_dy": -6.0,
-        "upper_arm_l": -150.0, "forearm_l": -18.0,
-        "upper_arm_r": -155.0, "forearm_r": 14.0,
+        "upper_arm_l": -140.0, "forearm_l": -12.0,
+        "upper_arm_r": 140.0, "forearm_r": 12.0,
         "thigh_l": -6.0, "shin_l": 10.0, "thigh_r": 4.0, "shin_r": 8.0,
     },
     "shrug": {
@@ -228,19 +228,46 @@ def walk_gait(
 
     hip_l_xy = (props.hip_x, hip_y)
     hip_r_xy = (-props.hip_x, hip_y)
-    gait_pose.update(ik.solve_leg_pose(hip_l_xy, 0.0, (lx, ankle_base_y + ly), props, "l", l_foot_ang))
-    gait_pose.update(ik.solve_leg_pose(hip_r_xy, 0.0, (rx, ankle_base_y + ry), props, "r", r_foot_ang))
+    l_target = (lx, ankle_base_y + ly)
+    r_target = (rx, ankle_base_y + ry)
+    gait_pose.update(ik.solve_leg_pose(hip_l_xy, 0.0, l_target, props, "l", l_foot_ang))
+    gait_pose.update(ik.solve_leg_pose(hip_r_xy, 0.0, r_target, props, "r", r_foot_ang))
 
     if blend < 1.0:
         idle = POSES["idle"]
-        gait_pose = blend_pose(idle, gait_pose, E.in_out(blend))
-        bob *= E.in_out(blend)
+        kb = E.in_out(blend)
+        # Keep the planted foot locked via IK; blend only upper body, bob, and swing foot toward idle.
+        plant_side = "r" if r_plant else "l"
+        swing_side = "l" if plant_side == "r" else "r"
+        bob_b = bob * kb
+        hip_b_y = -props.leg_height + bob_b
+        upper_b = blend_pose(idle, gait_pose, kb)
+        for k in ("thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"):
+            upper_b.pop(k, None)
+        plant_t = r_target if plant_side == "r" else l_target
+        swing_raw = l_target if plant_side == "r" else r_target
+        swing_ang = l_foot_ang if plant_side == "r" else r_foot_ang
+        swing_t = (swing_raw[0] * kb, ankle_base_y + (swing_raw[1] - ankle_base_y) * kb)
+        upper_b.update(ik.solve_leg_pose(
+            (props.hip_x if plant_side == "l" else -props.hip_x, hip_b_y),
+            0.0, plant_t, props, plant_side, 0.0,
+        ))
+        upper_b.update(ik.solve_leg_pose(
+            (props.hip_x if swing_side == "l" else -props.hip_x, hip_b_y),
+            0.0, swing_t, props, swing_side, swing_ang * kb,
+        ))
+        gait_pose = upper_b
+        bob = bob_b
 
     return {
         "pose": gait_pose,
         "bob_y": bob,
         "planted_l": l_plant,
         "planted_r": r_plant,
+        "l_ankle_xy": l_target,
+        "r_ankle_xy": r_target,
+        "l_foot_ang": l_foot_ang,
+        "r_foot_ang": r_foot_ang,
         "direction": direction,
     }
 

@@ -121,17 +121,88 @@ class Character(Node):
     def _pose_at(self, t: float, sc: float = 1.0) -> tuple[dict[str, float], float, str, str, object]:
         """Compute active joint dict, bob_y, expression name, pose name, and target at time t."""
         # Check locomotion first; convert world distance into rig local units via scale sc.
+        facing = self._facing_at(t)
+        wx = self._world_x(t)
         for seg in self._plan["locomotion"]:
             if seg["t0"] <= t <= seg["t1"]:
-                wx = self._world_x(t)
-                dist_local = abs(wx - seg["x0"]) / max(1e-6, abs(sc))
                 dur = seg["t1"] - seg["t0"]
-                fade_in = min(1.0, (t - seg["t0"]) / min(0.18, dur * 0.25))
-                fade_out = min(1.0, (seg["t1"] - t) / min(0.18, dur * 0.25))
-                blend = min(fade_in, fade_out)
-                gait = poses.walk_gait(dist_local, self.props, is_run=seg["is_run"], blend=blend)
+                fade_dur = min(0.18, dur * 0.25)
+                t_fade_out = seg["t1"] - fade_dur
+                if t <= t_fade_out:
+                    dist_local = abs(wx - seg["x0"]) / max(1e-6, abs(sc))
+                    fade_in = min(1.0, (t - seg["t0"]) / fade_dur)
+                    gait = poses.walk_gait(dist_local, self.props, is_run=seg["is_run"], blend=fade_in)
+                    pose_d, bob_y = gait["pose"], gait["bob_y"]
+                else:
+                    # Keep the planted foot locked in world X throughout the final blend-out.
+                    wx_f = self._world_x(t_fade_out)
+                    dist_f = abs(wx_f - seg["x0"]) / max(1e-6, abs(sc))
+                    g_f = poses.walk_gait(dist_f, self.props, is_run=seg["is_run"], blend=1.0)
+                    plant_side = "r" if g_f["planted_r"] else "l"
+                    swing_side = "l" if plant_side == "r" else "r"
+                    plant_wx = wx_f + g_f[f"{plant_side}_ankle_xy"][0] * facing * sc
+                    plant_lx_now = (plant_wx - wx) * facing / max(1e-6, abs(sc))
+                    k_out = E.in_out((t - t_fade_out) / max(1e-6, fade_dur))
+                    bob_y = g_f["bob_y"] * (1.0 - k_out)
+                    pose_d = poses.blend_pose(g_f["pose"], poses.POSES["idle"], k_out)
+                    for k in ("thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"):
+                        pose_d.pop(k, None)
+                    hip_y = -self.props.leg_height + bob_y
+                    ankle_base_y = -self.props.ankle_h
+                    fk_idle = rig.solve_fk(self.props, poses.POSES["idle"])
+                    sw_idle_x, sw_idle_y = fk_idle[f"ankle_{swing_side}"]
+                    sw_idle_ang = poses.POSES["idle"].get(f"thigh_{swing_side}", 0.0) + poses.POSES["idle"].get(f"shin_{swing_side}", 0.0) + poses.POSES["idle"].get(f"foot_{swing_side}", 0.0)
+                    sw0_x, sw0_y = g_f[f"{swing_side}_ankle_xy"]
+                    sw_arc = -24.0 * self.props.scale * math.sin(math.pi * k_out) if sw0_y < ankle_base_y - 2.0 else 0.0
+                    sw_x = sw0_x + (sw_idle_x - sw0_x) * k_out
+                    sw_y = sw0_y + (sw_idle_y - sw0_y) * k_out + sw_arc
+                    sw_ang = g_f[f"{swing_side}_foot_ang"] * (1.0 - k_out) + sw_idle_ang * k_out
+                    pose_d.update(ik.solve_leg_pose(
+                        (self.props.hip_x if plant_side == "l" else -self.props.hip_x, hip_y),
+                        0.0, (plant_lx_now, ankle_base_y), self.props, plant_side, 0.0,
+                    ))
+                    pose_d.update(ik.solve_leg_pose(
+                        (self.props.hip_x if swing_side == "l" else -self.props.hip_x, hip_y),
+                        0.0, (sw_x, sw_y), self.props, swing_side, sw_ang,
+                    ))
                 expr = "determined" if seg["is_run"] else self._expr_at(t, self.default_expression)
-                return gait["pose"], gait["bob_y"], expr, ("run" if seg["is_run"] else "walk"), None
+                return pose_d, bob_y, expr, ("run" if seg["is_run"] else "walk"), None
+
+        # Post-arrival settle: keep newly-landed foot locked at idle stance and step trailing foot in.
+        settle_leg_overrides = None
+        for idx, seg in enumerate(self._plan["locomotion"]):
+            dur = seg["t1"] - seg["t0"]
+            fade_dur = min(0.18, dur * 0.25)
+            t_fade_out = seg["t1"] - fade_dur
+            next_loco = self._plan["locomotion"][idx + 1]["t0"] if idx + 1 < len(self._plan["locomotion"]) else float("inf")
+            next_post = min((p["t0"] for p in self._plan["postures"] if p["t0"] >= seg["t1"] - 1e-6), default=float("inf"))
+            settle_end = min(seg["t1"] + 0.18, next_loco, next_post)
+            if seg["t1"] < t < settle_end:
+                ks = E.in_out((t - seg["t1"]) / max(1e-6, settle_end - seg["t1"]))
+                wx_f = self._world_x(t_fade_out)
+                dist_f = abs(wx_f - seg["x0"]) / max(1e-6, abs(sc))
+                g_f = poses.walk_gait(dist_f, self.props, is_run=seg["is_run"], blend=1.0)
+                plant_side = "r" if g_f["planted_r"] else "l"
+                swing_side = "l" if plant_side == "r" else "r"
+                plant_wx = wx_f + g_f[f"{plant_side}_ankle_xy"][0] * facing * sc
+                plant_lx_end = (plant_wx - seg["x1"]) * facing / max(1e-6, abs(sc))
+                hip_y = -self.props.leg_height
+                ankle_base_y = -self.props.ankle_h
+                fk_idle = rig.solve_fk(self.props, poses.POSES["idle"])
+                sw_idle_xy = fk_idle[f"ankle_{swing_side}"]
+                pl_idle_x, pl_idle_y = fk_idle[f"ankle_{plant_side}"]
+                step_x = plant_lx_end + (pl_idle_x - plant_lx_end) * ks
+                step_y = ankle_base_y + (pl_idle_y - ankle_base_y) * ks - 20.0 * self.props.scale * math.sin(math.pi * ks)
+                settle_leg_overrides = {}
+                settle_leg_overrides.update(ik.solve_leg_pose(
+                    (self.props.hip_x if swing_side == "l" else -self.props.hip_x, hip_y),
+                    0.0, sw_idle_xy, self.props, swing_side, 0.0,
+                ))
+                settle_leg_overrides.update(ik.solve_leg_pose(
+                    (self.props.hip_x if plant_side == "l" else -self.props.hip_x, hip_y),
+                    0.0, (step_x, step_y), self.props, plant_side, 0.0,
+                ))
+                break
 
         # Check static/blended posture timeline
         postures = self._plan["postures"]
@@ -155,6 +226,9 @@ class Character(Node):
 
         if self._active_hold(t) is not None and cur_name == "idle":
             pose_dict = poses.blend_pose(pose_dict, poses.get_pose("hold"), 1.0)
+        if settle_leg_overrides is not None:
+            pose_dict = dict(pose_dict)
+            pose_dict.update(settle_leg_overrides)
 
         expr_fallback = poses.DEFAULT_POSE_EXPRESSION.get(cur_name, self.default_expression)
         return pose_dict, 0.0, self._expr_at(t, expr_fallback), cur_name, cur_target
@@ -209,13 +283,28 @@ class Character(Node):
         fk = rig.solve_fk(self.props, pose, offset_y=bob_y)
 
         # Apply two-bone IK for point_at / handshake target in local unflipped frame
-        target_pt = self._resolve_target(p_target, t, anchor="waist" if pose_name == "handshake" else "raw")
-        if target_pt is not None:
-            tx = (wx + target_pt[0]) * 0.5 if pose_name == "handshake" else target_pt[0]
-            lx = (tx - wx) * facing / safe_sc
-            ly = (target_pt[1] - wy) / safe_sc
-            pose.update(ik.aim_arm_pose(fk, self.props, (lx, ly), side="r", bend_dir=-1))
-            fk = rig.solve_fk(self.props, pose, offset_y=bob_y)
+        handshake_clasp = False
+        if pose_name == "handshake" and p_target is not None:
+            grip_pt = self._resolve_handshake_grip(p_target, t, wx, wy, safe_sc)
+            if grip_pt is not None:
+                lx = (grip_pt[0] - wx) * facing / safe_sc
+                ly = (grip_pt[1] - wy) / safe_sc
+                hs_side = "r" if facing > 0 else "l"
+                if hs_side == "l":
+                    pose["upper_arm_r"] = 8.0
+                    pose["forearm_r"] = -14.0
+                    pose["hand_r"] = 0.0
+                    fk = rig.solve_fk(self.props, pose, offset_y=bob_y)
+                pose.update(ik.aim_arm_pose(fk, self.props, (lx, ly), side=hs_side, bend_dir=-1, hand_length_fraction=0.50))
+                fk = rig.solve_fk(self.props, pose, offset_y=bob_y)
+                handshake_clasp = (hs_side == "r")
+        else:
+            target_pt = self._resolve_target(p_target, t, anchor="raw")
+            if target_pt is not None:
+                lx = (target_pt[0] - wx) * facing / safe_sc
+                ly = (target_pt[1] - wy) / safe_sc
+                pose.update(ik.aim_arm_pose(fk, self.props, (lx, ly), side="r", bend_dir=-1))
+                fk = rig.solve_fk(self.props, pose, offset_y=bob_y)
 
         # Gaze tracking + subtle head pitch
         look_dx, look_dy, head_tilt = self._look_at_delta(t, facing, wx, wy, safe_sc, fk)
@@ -226,7 +315,32 @@ class Character(Node):
         blink = poses.blink_open(self.id or self.spec.name, t)
         talk = self._talk_at(t)
         held = self._active_hold(t)
-        return fk, facing, expr, blink, talk, look_dx, look_dy, held
+        return fk, facing, expr, blink, talk, look_dx, look_dy, held, pose_name, handshake_clasp
+
+    def _resolve_handshake_grip(self, target, t: float, wx: float, wy: float, sc: float) -> tuple[float, float] | None:
+        """Compute one shared world grip point at natural waist/elbow height between both partners."""
+        self_grip_y = wy - (self.props.leg_height + self.props.spine_len * 0.45) * sc
+        if isinstance(target, tuple) and len(target) == 2:
+            return ((wx + float(target[0])) * 0.5, float(target[1]))
+        node = None
+        if isinstance(target, Node):
+            node = target
+        elif isinstance(target, str) and self.parent is not None:
+            for n in self.parent.all_nodes():
+                if n.id == target:
+                    node = n
+                    break
+        if node is None:
+            return None
+        ox = float(value_at(node.x, t))
+        oy = float(value_at(node.y, t))
+        if hasattr(node, "props"):
+            osc = float(value_at(node.scale, t))
+            osc = osc if abs(osc) > 1e-6 else 1.0
+            other_grip_y = oy - (node.props.leg_height + node.props.spine_len * 0.45) * osc
+        else:
+            other_grip_y = self_grip_y
+        return ((wx + ox) * 0.5, (self_grip_y + other_grip_y) * 0.5)
 
     def _held_bounds(self, t: float, ctx, fk, facing: int, held):
         if held is None:
@@ -242,14 +356,15 @@ class Character(Node):
         return map_rect(m, cb)
 
     def bounds(self, t: float, ctx):
-        fk, facing, _expr, _blink, _talk, _lx, _ly, held = self.fk_at(t)
+        fk, facing, _expr, _blink, _talk, _lx, _ly, held, _p, _clasp = self.fk_at(t)
         hb = self._held_bounds(t, ctx, fk, facing, held)
         return character_bounds(fk, self.props, self.spec, facing=facing, held_bounds=hb)
 
     def draw_self(self, c: skia.Canvas, t: float, ctx) -> None:
-        fk, facing, expr, blink, talk, look_dx, look_dy, held = self.fk_at(t)
+        fk, facing, expr, blink, talk, look_dx, look_dy, held, pose_name, handshake_clasp = self.fk_at(t)
         draw_character(
             c, t, ctx, fk=fk, spec=self.spec, props=self.props,
             facing=facing, expression=expr, blink=blink, talk=talk,
             look_dx=look_dx, look_dy=look_dy, held_node=held,
+            pose_name=pose_name, handshake_clasp=handshake_clasp,
         )
