@@ -72,10 +72,22 @@ def _scripts(calls):
     return [Path(c[1]).name for c in calls]
 
 
+TOOL_STEPS = ("fonts", "glyphs")
+
+
+def _plugin(calls):
+    """The plugin commands only: the first two steps run this repo's tools/film/ checks."""
+    return [c for c in calls if Path(c[1]).parent.name != "film"]
+
+
 def test_command_order(cfg, thumbs):
     ep = _packaged(cfg)
     calls = []
     run_episode(ep, cfg, runner=calls.append)
+    assert _scripts(calls[:2]) == ["export_fonts.py", "check_glyphs.py"]
+    film = str(ep.folder.resolve() / "film")
+    assert all(c[2:4] == ["--project", film] and "--plugin" in c for c in calls[:2])
+    calls = _plugin(calls)
     assert _scripts(calls) == ["render.py", "build_sfx.py", "mix_soundtrack.py",
                                "render.py", "burn_captions.py", "burn_captions.py"]
     out = ep.folder.resolve() / "out"
@@ -97,27 +109,27 @@ def test_render_uses_render_size(cfg, thumbs, monkeypatch):
     ep = _packaged(cfg)
     calls = []
     run_episode(ep, cfg, runner=calls.append)
-    assert "320x180" in calls[3]
+    assert "320x180" in _plugin(calls)[3]
 
 
 def test_music_flag_only_when_score_exists(cfg, thumbs):
     ep = _packaged(cfg)
     calls = []
     run_episode(ep, cfg, runner=calls.append)
-    assert "--music" not in calls[2]
+    assert "--music" not in _plugin(calls)[2]
 
     ep2 = _packaged(cfg, "with-score")
     (ep2.folder / "film" / "audio").mkdir(parents=True, exist_ok=True)
     (ep2.folder / "film" / "audio" / "score.mp3").write_text("")
     calls = []
     run_episode(ep2, cfg, runner=calls.append)
-    mix = calls[2]
+    mix = _plugin(calls)[2]
     assert mix[mix.index("--music") + 1] == "audio/score.mp3"
 
 
 def test_resume_skips_done_substeps(cfg, thumbs):
     ep = _packaged(cfg)
-    for step in ("cues", "sfx", "mix"):
+    for step in (*TOOL_STEPS, "cues", "sfx", "mix"):
         ep.mark_progress(step)
     calls = []
     run_episode(ep, cfg, runner=calls.append)
@@ -133,7 +145,7 @@ def test_progress_recorded_after_each_success(cfg, thumbs):
         seen.append(Episode.load(cfg, ep.folder.name).progress)
 
     run_episode(ep, cfg, runner=runner)
-    assert [len(p) for p in seen] == [0, 1, 2, 3, 4, 5]
+    assert [len(p) for p in seen] == [0, 1, 2, 3, 4, 5, 6, 7]
 
 
 def test_rendered_episode_not_rerendered(cfg, thumbs, shorts, monkeypatch):
@@ -254,7 +266,7 @@ def test_failure_recorded_and_next_episode_runs(cfg, thumbs, monkeypatch):
     bad = Episode.load(cfg, bad.folder.name)
     good = Episode.load(cfg, good.folder.name)
     assert bad.state == "packaged" and bad._d["errors"][-1]["error"] == "boom"
-    assert bad._d["errors"][-1]["step"] == "cues"
+    assert bad._d["errors"][-1]["step"] == "fonts"
     assert good.state == "shorts_rendered"
 
 
@@ -316,7 +328,7 @@ def test_step_limits_default_and_from_config(cfg, thumbs, monkeypatch):
                         lambda step, minutes: seen.append((step, minutes)) or (lambda cmd: None))
     ep = _packaged(cfg)
     assert overnight.main(["--config", _conf(cfg)]) == 0
-    assert seen == [("cues", 30), ("sfx", 30), ("mix", 30), ("render", 360), ("burn", 30),
+    assert seen == [("fonts", 30), ("glyphs", 30), ("cues", 30), ("sfx", 30), ("mix", 30), ("render", 360), ("burn", 30),
                     ("captions", 30), ("thumbnail", 30), ("shorts", 30)]
     seen.clear()
     _packaged(cfg, "second")
@@ -335,6 +347,9 @@ def test_hung_step_is_killed_recorded_and_queue_moves_on(cfg, thumbs, monkeypatc
     cfg.cinematic_python = Path(sys.executable)
     slow = _packaged(cfg, "aaa-slow")
     good = _packaged(cfg, "bbb-good")
+    for ep in (slow, good):      # the font tools need skia; this test is about the plugin steps
+        for step in TOOL_STEPS:
+            ep.mark_progress(step)
     (cfg.plugin_dir / "scripts" / "render.py").write_text(_SLOW_RENDER)
     conf = _conf(cfg, "step_timeout_minutes = 0.01\n")      # 0.6 s
     start = time.monotonic()
@@ -376,7 +391,7 @@ def test_preflight_refuses_photo_not_prepped(cfg, thumbs, monkeypatch):
     (photos / "meta.json").write_text(json.dumps({"P01": {}, "P02": {}}))
     calls = []
     run_episode(ep, cfg, runner=calls.append)
-    assert ep.state == "rendered" and len(calls) == 6
+    assert ep.state == "rendered" and len(calls) == 8
 
 
 def test_preflight_also_guards_shorts(cfg, thumbs, real_shorts, monkeypatch):

@@ -32,6 +32,9 @@ means `episodes/<folder>`.
   it (gate 1 at `researched`, gate 2 at `scene_built`, gate 3 at `shorts_rendered`); `approve`
   refuses anywhere else.
 - **Stop at a gate by asking and ending the turn.** Do not start the next step in the same turn.
+- **You must be able to look at images.** Scene quality is judged by rendering stills and looking at
+  every one; no check in code replaces that. If you cannot open and inspect PNG/JPG files, stop
+  before step 7 (the scene) and tell the owner this session cannot build the scene.
 - Nothing invented: every number and claim has a source (`/yt-research`); every image has a source
   and licence in `<ep>/film/credits.md` (generated from `film/photos.json`).
 - No AI images in v1 (spec 6d). Allowed: Wikimedia Commons via `fetch_commons.py`, logos from Commons
@@ -229,7 +232,21 @@ $CPY $PLUGIN/scripts/render.py --project <ep>/film --strip 17.9:21.6:12 --size 1
 ```
 
    Probe one still per line of that take, look at all of them, fix, then start the next take.
-   Check the self-review list in the plugin SKILL.md (dark ink on a dark board is invisible).
+   Check the self-review list in the plugin SKILL.md (dark ink on a dark board is invisible), and
+   these, each of which reached the owner once:
+   - **Is every frame full?** Cards on a bare board read as "low quality". Layer each cluster over a
+     dimmed photo backdrop, with real document rows, receipts, charts and paper cards, not slide panels.
+   - **Is every number legible at phone size**, and every symbol drawn (no boxes for the rupee sign)?
+   - **Does anything overlap** (a stamp over a caption, a card over a receipt's total, a label over
+     its card)? **Does anything run off the frame** while the camera is still?
+   - Does the hook open on a settled camera, not mid-move?
+   Then run the glyph check; fix every FAIL (usually: export the scene's fonts for the captions):
+
+```bash
+$PY -m pipeline.filmcheck fonts --episode <slug>     # copies scene.py's caption fonts into film/fonts/
+$PY -m pipeline.filmcheck glyphs --episode <slug>    # exit 0: every caption character has a glyph
+```
+
 4. **The 30-second draft.**
 
 ```bash
@@ -278,12 +295,22 @@ Formats the code reads:
   each 15 to 60 s, inside `0` and the film's total length (`film/audio/timing.json`
   `total_duration`). `hook` is the on-screen card for the first 2 seconds, not narration.
 
-**/yt-shorts here (R13):** pick spans that open on a complete thought and end on a line; avoid frames
-where a full-width element dominates (the title, a wide map, a photo wall), because the default
-vertical mode renders the film natively at 1080x1920 and clips wide elements. If every good span
-has such a frame, switch the mode: edit `MODE = "native"` to `MODE = "crop"` in
-`pipeline/shorts/render.py` (a 1920x1080 render letterboxed over a blurred copy), and tell the owner
-you changed it and why. `docs/specs/notes/shorts-spike.md` has the evidence.
+**/yt-shorts here (R13):** pick spans that open on a complete thought and end on a line. Shorts
+render natively at 1080x1920, which shows the same world width as the 16:9 film plus three times
+the height: a cluster laid out side by side sits small in the middle and its wide cards run off the
+edges. So give every cluster a Short covers a **portrait layout** in `scene.py` (one centred column,
+cards stacked, a 9:16 camera; the pattern and the reasons are in `templates/film/portrait.py`), keep
+the 16:9 branch unchanged, then check it until clean and look at vertical probes:
+
+```bash
+$PY -m pipeline.filmcheck frames --episode <slug>     # exit 0: nothing clipped in any Short span
+$CPY $PLUGIN/scripts/render.py --project <ep>/film --probe <t,...> --size 540x960
+```
+
+`MODE = "crop"` in `pipeline/shorts/render.py` (the 16:9 film letterboxed over a blurred copy) is
+a last resort: the owner rejected it as not mobile-friendly, because the content fills only a third
+of the screen. Also write `meta/shorts_upload.json` (title with #Shorts, a short description with
+its sources and `{video_url}` for the main video's link, tags) for the Shorts upload.
 
 **Run `/yt-shorts` before advancing.** The overnight run needs `meta/shorts.json`; a rendered
 episode without it fails at the Shorts step.
@@ -336,7 +363,19 @@ $PY -m pipeline.episode link <slug> <youtube-url>     # records the id; moves re
 Only once `api_audited` is true (after the lock test or the audit in that README), you may offer
 `$PY -m pipeline.youtube.upload --episode <slug>` first as a dry run (prints the body and files),
 and `--live` only if the owner asks; it uploads private and records the link itself. Never
-change `api_audited` yourself.
+change `api_audited` yourself. If `doctor` says `WARN api_audit` (the flag is true but there is no
+`~/.config/yt-pipeline/api-lock-test.md` record of the lock test), tell the owner before any API
+upload: an unaudited project's uploads may be locked to private for good.
+
+The Shorts go up the same way, after the main video (their descriptions link to it):
+
+```bash
+$PY -m pipeline.youtube.upload_shorts --episode <slug>          # dry run
+$PY -m pipeline.youtube.upload_shorts --episode <slug> --live   # only if the owner asks; private; resumes
+```
+
+Without the API, the owner uploads `out/shorts/short*.mp4` in Studio with the text from
+`meta/shorts_upload.json`. Either way, the owner sets each Short's related video in Studio.
 
 Publishing is the owner's step in Studio, after Gate 3, Thursday by the rhythm. The daily job
 (`python -m pipeline.daily`) notices it and pulls retention 72 hours later.

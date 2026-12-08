@@ -1,8 +1,11 @@
 """Environment doctor: checks everything the pipeline needs and says how to fix it.
 
-Prints one line per check ("ok" or "FAIL" plus a fix hint). Exits 1 if any
-required check fails; elevenlabs_key and api_audit are informational and never
-fail the run.
+Prints one line per check ("ok", "WARN" or "FAIL" plus a fix hint). Exits 1 if
+any required check fails; elevenlabs_key and api_audit are informational and never
+fail the run. api_audit says WARN when api_audited = true but there is no
+lock-test record (<config_dir>/api-lock-test.md): docs/api-audit/README.md says to
+set the flag only after the lock test or an approved audit, and the record is how
+a later session (or another agent) can tell that happened.
 
     python -m pipeline.doctor [--config PATH]
 """
@@ -20,11 +23,28 @@ INFORMATIONAL = {"elevenlabs_key", "api_audit"}
 PIPELINE_VENV_PYTHON = Path("~/.venvs/yt-pipeline/bin/python")
 
 
+LOCK_TEST_RECORD = "api-lock-test.md"
+
+
 @dataclass
 class Check:
     name: str
     ok: bool
     fix: str
+    warn: bool = False
+
+
+def _api_audit_check(cfg: Config) -> Check:
+    if not cfg.api_audited:
+        return Check("api_audit", True,
+                     "uploads are manual until audited; set api_audited = true once approved")
+    record = cfg.config_dir / LOCK_TEST_RECORD
+    if record.is_file() and record.read_text().strip():
+        return Check("api_audit", True, f"audited (record: {record})")
+    return Check("api_audit", True,
+                 f"api_audited = true but there is no lock-test record at {record}. Run the lock test "
+                 "in docs/api-audit/README.md and write what it showed (date, result) there, or set "
+                 "api_audited = false. API uploads may be locked to private until then", warn=True)
 
 
 def elevenlabs_key(cfg: Config) -> str | None:
@@ -76,9 +96,7 @@ def checks(cfg: Config) -> list[Check]:
         Check("elevenlabs_key", True,
               "" if elevenlabs_key(cfg) else "needed only for clone weeks"),
         _disk_check(cfg),
-        Check("api_audit", True,
-              "audited" if cfg.api_audited else
-              "uploads are manual until audited; set api_audited = true once approved"),
+        _api_audit_check(cfg),
     ]
 
 
@@ -89,7 +107,8 @@ def main(argv: list[str] | None = None) -> int:
     failed = False
     for c in checks(load_config(args.config)):
         show_fix = c.fix and (not c.ok or c.name in INFORMATIONAL)
-        print(f"{'ok  ' if c.ok else 'FAIL'} {c.name}" + (f": {c.fix}" if show_fix else ""))
+        tag = "FAIL" if not c.ok else ("WARN" if c.warn else "ok  ")
+        print(f"{tag} {c.name}" + (f": {c.fix}" if show_fix else ""))
         failed |= not c.ok and c.name not in INFORMATIONAL
     return 1 if failed else 0
 

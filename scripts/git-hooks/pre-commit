@@ -1,0 +1,7 @@
+#!/bin/sh
+# Refuse commits that add API keys, tokens or credential files (pipeline/secrets_scan.py).
+# Install once per clone:  git config core.hooksPath scripts/git-hooks
+cd "$(git rev-parse --show-toplevel)" || exit 1
+PY="$HOME/.venvs/yt-pipeline/bin/python"
+[ -x "$PY" ] || PY=python3
+exec "$PY" -m pipeline.secrets_scan --staged
