@@ -213,3 +213,19 @@ def test_hi_in_pack_has_a_tts_style():
     from pipeline import profile
     pack = profile.load_pack("language", "hi-IN")
     assert pack.status == "experimental" and pack.data["tts_style"]
+
+
+def test_standalone_credits_markers_stay_out_of_the_description(cfg):
+    """YouTube refuses < and > in a description: the genvideo markers in credits.md are not pasted,
+    and a description or Short that still carries them is reported."""
+    marked = "<!-- genvideo:begin -->\nVoice: synthetic (Gemini TTS).\n<!-- genvideo:end -->"
+    ep = _short(cfg, desc="One line.\n\nVoice: synthetic (Gemini TTS).")
+    (ep.folder / "film" / "credits.md").write_text(marked + "\n")
+    assert ready.validate(ep) == []
+    bad = f"One line.\n\n{marked}"
+    (ep.folder / "meta" / "description.md").write_text(bad)
+    (ep.folder / us.SPEC).write_text(json.dumps([{"file": "out/shorts/short1.mp4", "title": "Jio #Shorts",
+                                                  "description": bad}]))
+    found = ready.validate(ep)
+    assert any("description contains < or >" in p for p in found)
+    assert any("Short 1: description contains < or >" in p for p in found)

@@ -1,6 +1,8 @@
 # Style pack: genvideo, generative AI video Shorts (docs/specs/2026-12-08-generative-ai-video-spec.md §4).
-# Experimental until its reference episode passes Gate 3 and the owner promotes it.
-status = "experimental"
+# Promoted by the owner ("Promote it") with chenab-bridge as its reference episode.
+status = "stable"
+owner_promoted_at = "2026-12-08"
+reference_episode = "2026-W50-chenab-bridge"
 engine = "engine.py:GenVideoEngine"
 reference_doc = "packs/styles/genvideo/STYLE.md"
 shorts_max_seconds = 180.0

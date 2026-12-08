@@ -77,11 +77,14 @@ def test_genvideo_standalone_short_fixture_e2e(tmp_path, monkeypatch):
 
     stills = evals_main.collect_stills(ep.folder)
     assert len(stills) == 3 and all(s["kind"] == "short" for s in stills)
-    # the render step regenerated film/credits.md: the descriptions carry the block as written
-    credits = (ep.folder / "film" / "credits.md").read_text().strip()
+    # the render step regenerated film/credits.md: the descriptions carry the block without its
+    # <!-- --> marker lines (YouTube refuses < and > in a description)
+    from pipeline.package.ready import _credits
+    credits = _credits(ep)
+    assert "<" not in credits and "Video: AI-generated" not in credits
     (meta / "description.md").write_text(f"Bridge foundation test.\n\n{credits}\n")
     spec = json.loads((meta / "shorts_upload.json").read_text())
     spec[0]["description"] = f"Test Short\n\n{credits}"
     (meta / "shorts_upload.json").write_text(json.dumps(spec))
-    # an experimental style is never uploaded until the owner promotes it: the only problem left
-    assert ready.validate(ep) == ["profile: style genvideo is experimental and cannot be uploaded"]
+    # genvideo is stable (owner-promoted, reference episode chenab-bridge): the package is clean
+    assert ready.validate(ep) == []

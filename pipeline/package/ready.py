@@ -77,8 +77,17 @@ def _common(ep: Episode, required: tuple, text_files: tuple) -> list[str]:
 
 
 def _credits(ep: Episode) -> str:
+    """film/credits.md as it goes in a description: without HTML comment lines such as genvideo's
+    <!-- genvideo:begin --> markers, since YouTube refuses a description with < or > in it."""
     path = ep.folder / "film" / "credits.md"
-    return path.read_text().strip() if path.is_file() else ""
+    if not path.is_file():
+        return ""
+    keep = [ln for ln in path.read_text().splitlines() if not re.fullmatch(r"\s*<!--.*-->\s*", ln)]
+    return "\n".join(keep).strip()
+
+
+def _angle_problems(name: str, text: str) -> list[str]:
+    return [f"{name} contains < or >, which YouTube refuses"] if re.search(r"[<>]", text) else []
 
 
 def _standalone_problems(ep: Episode) -> list[str]:
@@ -90,6 +99,7 @@ def _standalone_problems(ep: Episode) -> list[str]:
     credits = _credits(ep)
     if credits and credits not in desc:
         problems.append("description does not contain the credits block (film/credits.md)")
+    problems += _angle_problems("description", desc)
     if (ep.folder / "meta" / "shorts_upload.json").is_file():
         try:
             spec = upload_shorts.load_spec(ep)
@@ -127,6 +137,7 @@ def validate(ep: Episode) -> list[str]:
     credits = _credits(ep)
     if credits and credits not in desc:
         problems.append("description does not contain the credits block (film/credits.md)")
+    problems += _angle_problems("description", desc) + _angle_problems("title", title)
     tags = ep.meta_lines("tags.txt")
     if len(", ".join(tags)) > MAX_TAG_CHARS:
         problems.append(f"tags total {len(', '.join(tags))} characters; limit is {MAX_TAG_CHARS}")
