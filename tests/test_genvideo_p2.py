@@ -235,3 +235,31 @@ def test_overnight_standalone_plan_and_evals_targets(cfg, tmp_path, monkeypatch)
     conf.write_text(f'episodes_dir = "{cfg.episodes_dir}"\nconfig_dir = "{cfg.config_dir}"\n')
     assert overnight.main(["--dry-run", "--config", str(conf)]) == 0
     assert __import__("os").environ.get("GENVIDEO_NO_SPEND") == "1"
+
+
+# ---------------------------------------------------------------- the end card
+def test_end_card_from_config_window_and_items(tmp_path):
+    from pipeline.config import load_config
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text('channel_name = "Decode"\nyoutube_handle = "decode-yt"\ninstagram_handle = "@decode_ig"\n')
+    card = assemble.end_card(load_config(cfg_file))
+    assert card == {"name": "Decode", "youtube": "@decode-yt", "instagram": "@decode_ig"}
+    (tmp_path / "empty.toml").write_text("")
+    assert assemble.end_card(load_config(tmp_path / "empty.toml")) is None
+
+    bs = [{"id": 1, "t0": 0.0, "t1": 5.0, "tier": "i2v", "typed": "", "archetype": "x"},
+          {"id": 2, "t0": 5.0, "t1": 7.0, "tier": "hud", "typed": "", "archetype": "x"}]
+    assert TL.end_card_window(bs) == (5.0, 7.0)          # a short last beat: the whole beat
+    bs[1]["t1"] = 12.0
+    assert TL.end_card_window(bs) == (9.0, 12.0)         # else its last END_CARD_SECONDS
+    roles = lambda t: {it["role"] for it in TL.items_at(bs, [], t, (1080, 1920), end_card=card)["items"]}
+    assert "endcard" not in roles(8.0) and "endcard" in roles(10.0)
+    assert "endcard" not in {it["role"] for it in TL.items_at(bs, [], 10.0, (1080, 1920))["items"]}
+
+    film = make(tmp_path / "film", clips=False)
+    assemble.ensure_fonts(film)
+    png = assemble.endcard_png(film, card, TL.px(TL.layout((1080, 1920))["endcard"], (1080, 1920)),
+                               tmp_path / "endcard.png")
+    from PIL import Image
+    w, h = Image.open(png).size
+    assert w == 842 and 440 <= h <= 443

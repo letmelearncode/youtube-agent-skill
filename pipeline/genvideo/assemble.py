@@ -81,6 +81,9 @@ def all_texts(project: Path) -> list[tuple[str, str]]:
             out.append(("label", b["plate"]))
         if b["archetype"] == "archival_recreation":
             out.append(("label", "RECREATION"))
+    card = end_card()
+    if card:
+        out += [("label", v) for v in (*card.values(), "SUBSCRIBE") if v]
     return out
 
 
@@ -170,6 +173,84 @@ def caption_png(project: Path, text: str, rect_px, out: Path) -> Path:
     return out
 
 
+# ---------------------------------------------------------------- the end card
+def end_card(cfg=None) -> dict | None:
+    """{"name", "youtube", "instagram"} from config.toml (channel_name, youtube_handle,
+    instagram_handle), or None when none is set. Every genvideo Short closes on it."""
+    if cfg is None:
+        from pipeline.config import load_config
+        cfg = load_config()
+    card = {"name": cfg.channel_name, "youtube": cfg.youtube_handle, "instagram": cfg.instagram_handle}
+    return card if any(card.values()) else None
+
+
+def _yt_icon(d, x, y, s):
+    d.rounded_rectangle((x, y + s * 0.15, x + s * 1.4, y + s * 0.85), radius=int(s * 0.2), fill=(255, 0, 0))
+    cx, cy = x + s * 0.7, y + s * 0.5
+    d.polygon([(cx - s * 0.17, cy - s * 0.2), (cx - s * 0.17, cy + s * 0.2), (cx + s * 0.22, cy)],
+              fill=(255, 255, 255))
+
+
+def _ig_icon(d, x, y, s):
+    w = max(2, int(s * 0.1))
+    d.rounded_rectangle((x, y, x + s, y + s), radius=int(s * 0.28), outline=(240, 70, 120), width=w)
+    d.ellipse((x + s * 0.27, y + s * 0.27, x + s * 0.73, y + s * 0.73), outline=(240, 70, 120), width=w)
+    d.ellipse((x + s * 0.7, y + s * 0.15, x + s * 0.84, y + s * 0.29), fill=(240, 70, 120))
+
+
+def endcard_png(project: Path, card: dict, rect_px, out: Path) -> Path:
+    """The closing card: channel name, a red SUBSCRIBE pill, then the YouTube and Instagram handles,
+    each with a code-drawn icon (no logo files)."""
+    l, t, r, b = rect_px
+    w, h = int(r - l), int(b - t)
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=int(min(w, h) * 0.08), fill=(8, 16, 30, 240))
+    d.rectangle((int(w * 0.3), 0, int(w * 0.7), max(3, h // 90)), fill=ACCENT)
+
+    def centred(text, y, size, icon=None):
+        f = _fit(d, text, lambda s: font(project, "label", s), w * 0.84 - (size * 1.8 if icon else 0), size)
+        asc, desc = f.getmetrics()
+        ih = (asc + desc) * 0.8
+        iw = ih * (1.4 if icon is _yt_icon else 1.0) if icon else 0
+        gap = ih * 0.4 if icon else 0
+        x = (w - (iw + gap + d.textlength(text, font=f))) / 2
+        if icon:
+            icon(d, x, y + (asc + desc - ih) / 2, ih)
+        d.text((x + iw + gap, y), text, font=f, fill=INK)
+
+    y = h * 0.09
+    if card.get("name"):
+        centred(card["name"], y, int(h * 0.15))
+        y = h * 0.33
+    pill_h, pill_w = h * 0.19, w * 0.52
+    d.rounded_rectangle(((w - pill_w) / 2, y, (w + pill_w) / 2, y + pill_h), radius=int(pill_h / 2),
+                        fill=(230, 33, 23))
+    f = _fit(d, "SUBSCRIBE", lambda s: font(project, "label", s), pill_w * 0.8, int(pill_h * 0.55))
+    asc, desc = f.getmetrics()
+    d.text(((w - d.textlength("SUBSCRIBE", font=f)) / 2, y + (pill_h - asc - desc) / 2), "SUBSCRIBE",
+           font=f, fill=(255, 255, 255))
+    y += pill_h + h * 0.07
+    if card.get("youtube"):
+        centred(card["youtube"], y, int(h * 0.09), icon=_yt_icon)
+        y += h * 0.15
+    if card.get("instagram"):
+        centred(card["instagram"], y, int(h * 0.09), icon=_ig_icon)
+    im.save(out)
+    return out
+
+
+def endscreen_png(project: Path, card: dict, size, rect_px, out: Path) -> Path:
+    """The whole frame for the end card: a dark scrim (so the beat's plate text and stat card fall
+    back) with the card at rect_px. The burned captions still go on top."""
+    w, h = size
+    im = Image.new("RGBA", (w, h), (6, 12, 24, 215))
+    c = Image.open(endcard_png(project, card, rect_px, out.with_name(out.stem + "_card.png")))
+    im.alpha_composite(c, (int(rect_px[0]), int(rect_px[1])))
+    im.save(out)
+    return out
+
+
 # ---------------------------------------------------------------- render
 def duration(path: Path, run=subprocess.run) -> float:
     r = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
@@ -221,8 +302,9 @@ def segment(project: Path, b: dict, size, out: Path, run=subprocess.run) -> Path
     return out
 
 
-def overlays(project: Path, bs: list[dict], size, work: Path) -> list[tuple[Path, list[float], float, float]]:
-    """(png, rect px, t0, t1) for every card and tag."""
+def overlays(project: Path, bs: list[dict], size, work: Path, card: dict | None = None
+             ) -> list[tuple[Path, list[float], float, float]]:
+    """(png, rect px, t0, t1) for every card and tag, and the end card last (on top)."""
     lay = TL.layout(size)
     out = []
     for b in bs:
@@ -232,6 +314,11 @@ def overlays(project: Path, bs: list[dict], size, work: Path) -> list[tuple[Path
         if b["archetype"] == "archival_recreation":
             r = TL.px(lay["tag"], size)
             out.append((tag_png(project, "RECREATION", r, work / f"tag_{b['id']}.png"), r, b["t0"], b["t1"]))
+    win = TL.end_card_window(bs) if card else None
+    if win:
+        r = TL.px(lay["endcard"], size)
+        out.append((endscreen_png(project, card, size, r, work / "endcard.png"), [0, 0, size[0], size[1]],
+                    win[0], win[1] + 1.0))
     return out
 
 
@@ -280,7 +367,7 @@ def render(project: Path, out: Path, size, t0=None, t1=None, audio=None, run=sub
     out = Path(out)
     out = out if out.is_absolute() else project / out
     out.parent.mkdir(parents=True, exist_ok=True)
-    return lay_over(joined, overlays(project, bs, size, work), out, audio if audio.is_file() else None, t0, t1, run)
+    return lay_over(joined, overlays(project, bs, size, work, end_card()), out, audio if audio.is_file() else None, t0, t1, run)
 
 
 def write_srt(project: Path, out: Path) -> Path:
@@ -351,7 +438,7 @@ def frame(project: Path, t: float, size, run=subprocess.run) -> Image.Image:
         if not png.is_file():
             raise GenVideoError(f"beat {b['id']}: could not read a frame of {clip} at {off:.2f}s")
         base = Image.open(png).convert("RGB")
-    for png, r, a, z in overlays(project, [b], size, work):
+    for png, r, a, z in overlays(project, [b], size, work, end_card() if b is bs[-1] else None):
         if a <= t < z:
             im = Image.open(png).convert("RGBA")
             base.paste(im, (int(r[0]), int(r[1])), im)
@@ -388,7 +475,8 @@ def items(project: Path, times, size) -> list[dict]:
     script, timing = load_script(project), load_timing(project)
     bs = TL.beats(script, timing, project / "assets" / "clips")
     caps = TL.phrases(timing)
-    return [TL.items_at(bs, caps, float(t), size) for t in times]
+    card = end_card()
+    return [TL.items_at(bs, caps, float(t), size, end_card=card) for t in times]
 
 
 def dumps(moments) -> str:

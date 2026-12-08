@@ -20,12 +20,13 @@ CUT_UNSETTLED = 0.2          # seconds either side of a cut that count as moving
 CAPTION_WORDS = 6
 CAPTION_CHARS = 28
 CARD_DELAY = 0.2
+END_CARD_SECONDS = 3.0      # the end card covers the last beat's final seconds
 
 LAYOUT = {
     "portrait": {"card": (0.08, 0.20, 0.86, 0.31), "caption": (0.08, 0.57, 0.86, 0.68),
-                 "tag": (0.04, 0.045, 0.40, 0.085)},
+                 "tag": (0.04, 0.045, 0.40, 0.085), "endcard": (0.08, 0.325, 0.86, 0.555)},
     "landscape": {"card": (0.05, 0.08, 0.50, 0.22), "caption": (0.10, 0.78, 0.90, 0.92),
-                  "tag": (0.03, 0.04, 0.22, 0.09)},
+                  "tag": (0.03, 0.04, 0.22, 0.09), "endcard": (0.30, 0.26, 0.70, 0.74)},
 }
 
 
@@ -92,7 +93,16 @@ def phrases(timing: dict, words: int = CAPTION_WORDS) -> list[dict]:
     return out
 
 
-def items_at(bs: list[dict], caps: list[dict], t: float, size: tuple[int, int], burned: bool = True) -> dict:
+def end_card_window(bs: list[dict]) -> tuple[float, float] | None:
+    """(t0, t1) of the end card: the last END_CARD_SECONDS of the last beat."""
+    if not bs:
+        return None
+    last = bs[-1]
+    return max(last["t0"], last["t1"] - END_CARD_SECONDS), last["t1"]
+
+
+def items_at(bs: list[dict], caps: list[dict], t: float, size: tuple[int, int], burned: bool = True,
+             end_card: dict | None = None) -> dict:
     """The items_at moment (profiles spec §4.3): screen px, view = the frame."""
     w, h = size
     lay = layout(size)
@@ -109,6 +119,11 @@ def items_at(bs: list[dict], caps: list[dict], t: float, size: tuple[int, int], 
         if b["archetype"] == "archival_recreation":
             items.append({"id": f"tag-{b['id']}", "kind": "tag", "role": "tag", "text": "RECREATION",
                           "rect": px(lay["tag"], size), "z": 6, "opacity": 1.0})
+    win = end_card_window(bs) if end_card else None
+    if win and win[0] <= t <= win[1]:
+        items.append({"id": "endcard", "kind": "card", "role": "endcard",
+                      "text": " · ".join(v for v in end_card.values() if v),
+                      "rect": px(lay["endcard"], size), "z": 7, "opacity": 1.0})
     if burned:
         for c in caps:
             if c["t0"] <= t < c["t1"]:

@@ -39,6 +39,9 @@ class Config:
     api_audited: bool
     elevenlabs_voice_id: str | None
     channel_credit_line: str
+    channel_name: str = ""          # the end card on every genvideo Short: name, YouTube and Instagram handles
+    youtube_handle: str = ""
+    instagram_handle: str = ""
     render_timeout_minutes: float = DEFAULT_RENDER_TIMEOUT_MINUTES
     step_timeout_minutes: float = DEFAULT_STEP_TIMEOUT_MINUTES
     motion2d_python: Path | None = None    # the motion2d style's interpreter; None means cinematic_python
@@ -57,6 +60,12 @@ def _minutes(data: dict, key: str, default: float) -> float:
     return default
 
 
+def _handle(value) -> str:
+    """'@name' from 'name' or '@name'; '' when unset."""
+    v = str(value or "").strip().lstrip("@")
+    return f"@{v}" if v else ""
+
+
 def load_config(path: Path | None = None) -> Config:
     if path is None:
         path = DEFAULT_CONFIG_DIR.expanduser() / "config.toml"
@@ -73,6 +82,9 @@ def load_config(path: Path | None = None) -> Config:
         api_audited=data.get("api_audited") is True,  # only a real TOML true enables live upload
         elevenlabs_voice_id=data.get("elevenlabs_voice_id"),
         channel_credit_line=str(data.get("channel_credit_line", "")),
+        channel_name=str(data.get("channel_name", "")).strip(),
+        youtube_handle=_handle(data.get("youtube_handle", "")),
+        instagram_handle=_handle(data.get("instagram_handle", "")),
         render_timeout_minutes=_minutes(data, "render_timeout_minutes",
                                         DEFAULT_RENDER_TIMEOUT_MINUTES),
         step_timeout_minutes=_minutes(data, "step_timeout_minutes", DEFAULT_STEP_TIMEOUT_MINUTES),
