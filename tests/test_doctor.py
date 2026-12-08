@@ -78,3 +78,19 @@ def test_pipeline_python_present_venv(cfg, monkeypatch, tmp_path):
     py.write_text("")
     monkeypatch.setattr(doctor, "PIPELINE_VENV_PYTHON", py)
     assert by_name(cfg)["pipeline_python"].ok is True
+
+
+def test_api_audit_true_without_lock_record_warns(cfg, capsys):
+    cfg.api_audited = True
+    c = by_name(cfg)["api_audit"]
+    assert c.ok is True and c.warn is True and "api-lock-test.md" in c.fix
+    record = cfg.config_dir / "api-lock-test.md"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text("2026-12-09: test clip made public in Studio; no lock\n")
+    c = by_name(cfg)["api_audit"]
+    assert c.ok is True and c.warn is False and "audited" in c.fix
+
+
+def test_api_audit_false_is_plain_info(cfg):
+    c = by_name(cfg)["api_audit"]
+    assert c.warn is False and "manual" in c.fix

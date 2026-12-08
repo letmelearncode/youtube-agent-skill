@@ -28,7 +28,13 @@ reject one without reading the whole transcript.
   replacement and run it through `../yt-script/hookscore.py`.
 - **On-screen text for the first two seconds**, different words from the spoken line.
 - **A loop point**: what the last line sets up so the first line answers it.
-- Vertical framing note - what gets cropped out of a 16:9 frame and whether that matters.
+- Vertical framing note - what gets cropped out of a 16:9 frame and whether that matters. In the
+  cinematic pipeline, do not accept the crop: give the span's clusters a portrait layout
+  (`templates/film/portrait.py`) and run `python -m pipeline.filmcheck frames --episode <slug>`
+  until it exits 0.
+- **Upload text**, in the pipeline written to `meta/shorts_upload.json`: a title of at most 100
+  characters ending in `#Shorts`, a description of two or three lines that names the source of every
+  number on screen and links the full video as `{video_url}`, and a few tags.
 
 ## The gate
 

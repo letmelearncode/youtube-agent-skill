@@ -1,7 +1,9 @@
 """Overnight render queue: turns each packaged episode into a final film.
 
-For every episode in `packaged`, runs the cinematic-film scripts in order
-(cues, sfx, mix, render, burn, captions), then the thumbnail, then advances
+For every episode in `packaged`, first gives the caption pass the scene's fonts
+and checks every caption character has a glyph (fonts, glyphs: seconds, so a
+missing glyph fails before the long render), then runs the cinematic-film
+scripts in order (cues, sfx, mix, render, burn, captions), then the thumbnail, then advances
 the episode to `rendered`. Then, for each `rendered` episode (just finished or
 left from an earlier run), renders its Shorts from meta/shorts.json and advances
 to `shorts_rendered`. Each finished sub-step and Short is recorded in state.json
@@ -37,6 +39,7 @@ from pathlib import Path
 from pipeline.config import Config, load_config
 from pipeline.episode import Episode, EpisodeError
 from pipeline.film import Runner, bounded_runner, film_cmd
+from pipeline.filmcheck import tool_cmd
 from pipeline.package import thumbnail
 from pipeline.shorts import render as shorts_render
 
@@ -68,6 +71,8 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
         return film_cmd(cfg, script, project, *args)
 
     return [
+        ("fonts", tool_cmd(cfg, "export_fonts.py", project)),
+        ("glyphs", tool_cmd(cfg, "check_glyphs.py", project)),
         ("cues", cmd("render.py", "--cues")),
         ("sfx", cmd("build_sfx.py")),
         ("mix", cmd("mix_soundtrack.py", *music)),
