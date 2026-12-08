@@ -45,6 +45,14 @@ click the title promised, open a question the viewer cannot close, and prove the
    it: "that is the prompt, it is in the description".
 5. **The close.** One ask. Not three.
 
+## For `genvideo` episodes (v2)
+
+When writing `script.json` for `--style genvideo` (see `packs/styles/genvideo/STYLE.md` and `pipeline/genvideo/schema.py`):
+- Every line in `takes[].lines[]` needs `id`, `spoken`/`text`, `shot_archetype` (`waterline_cross_section`, `grounded_site_realism`, `tabletop_analogy`, `failure_physics`, `scale_comparison`, `hud_stat_card`, `archival_recreation`), `duration_hint_s` (`2.0–8.0 s`), and `provider_tier` (`hero`, `i2v`, or `hud`; `<= 12` AI clips per Short).
+- Every AI beat (`hero`/`i2v`) needs a `visual_prompt` with **no** real person names/likenesses, camera-rig words (`tripod`, `gimbal`, `dslr`), or watermark/stock terms.
+- `hi-IN` / Hinglish lines require an explicit `beat` (`hook`, `turn`, `tension`, `numbers`, `contrast`, `insight`, `close`, `narration`).
+- Validate before Gate 1 with `python -m pipeline.genvideo.cli validate --project <ep>/film` alongside `pipeline.sources`.
+
 ## What to hand back
 
 - the two best hooks with their scored panels

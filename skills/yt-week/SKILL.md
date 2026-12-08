@@ -37,11 +37,15 @@ means `episodes/<folder>`.
   before step 7 (the scene) and tell the owner this session cannot build the scene.
 - Nothing invented: every number and claim has a source (`/yt-research`); every image has a source
   and licence in `<ep>/film/credits.md` (generated from `film/photos.json`).
-- No AI images in v1 (spec 6d). Allowed: Wikimedia Commons via `fetch_commons.py`, logos from Commons
+- No AI images in v1 (`documentary` and `motion2d`, spec 6d). Allowed there: Wikimedia Commons via `fetch_commons.py`, logos from Commons
   or a wordmark set in code, filings, reports, headlines and charts recreated in code and labelled
   "recreation" with numbers from `sources.md`, and press-kit images only when the kit's terms allow
   editorial reuse (put the terms URL in that image's `photos.json` entry). Never news-agency photos, paywalled
   screenshots or other channels' footage.
+- **Exception for `style = "genvideo"` (v2):** AI stills and clips are allowed *only* for `genvideo`
+  episodes, never depicting real identifiable people, never masquerading as real archival footage,
+  always disclosing synthetic media (`containsSyntheticMedia`), and always generated in an attended
+  step (never overnight: `GENVIDEO_NO_SPEND=1`) after owner keyframe approval (`film/keyframes_approved.json`).
 - Anything the check does not catch is still on you: after a failed command, name the error and
   the fix, then fix it. Do not paper over a state error.
 
@@ -53,8 +57,8 @@ $PY -m pipeline.doctor
 
 One line per check: `ok` or `FAIL <fix>`. Any `FAIL` stops the session: say what failed and the
 fix it printed (ffmpeg, plugin path, venvs, `config.toml`, OAuth token, free disk of at least 20 GB).
-`elevenlabs_key` and `api_audit` lines are informational. Tell the owner if `api_audit` says uploads
-are manual.
+`elevenlabs_key`, `gemini_key`, `genvideo_rates`, and `api_audit` lines are informational. Tell the owner if `api_audit` says uploads
+are manual or `genvideo_rates` warns that pricing is unverified/stale before a paid `genvideo` run.
 
 ## 2. Where every episode is
 
@@ -205,6 +209,19 @@ $PY -m pipeline.voice.clone --episode <slug>
 too few pauses: re-run the clone or use `audio/overrides.json`, and never mix in an owner take.
 If the owner records after all:
 `$PY -m pipeline.episode voice <slug> owner`.
+
+**A `genvideo` standalone Short** (`--style genvideo --mode standalone_short`, see `packs/styles/genvideo/STYLE.md`):
+- Scaffold via `packs/styles/genvideo/engine.py` (`scaffold`), symlink `../script.json`, and run
+  `python -m pipeline.genvideo.cli validate --project <ep>/film`.
+- **Narration (`script_approved -> narrated`):** run `python -m pipeline.genvideo.cli tts --project <ep>/film`
+  (attended `gemini-3.8-flash-tts`, `--presentation short`) then `timing` to write `narration.m4a` and `timing.json`.
+- **Keyframes & clips (`narrated -> scene_built`):** generate keyframes (`qc.generate_keyframes`),
+  inspect them, obtain explicit owner approval (`qc.approve_keyframes(..., approved_by_owner=True)` -> `film/keyframes_approved.json`),
+  then run attended `qc.generate_clips` (bounded at `genvideo_max_rerolls` and `genvideo_cost_cap_usd`),
+  probe/strip (`cli.py probe/strip`), `filmcheck fonts/glyphs/safe`, and `30s` draft before Gate 2.
+- **Overnight & upload:** `overnight.py` enforces `GENVIDEO_NO_SPEND=1`, renders `out/shorts/short1.mp4`
+  (15–180 s, 9:16, `-13 LUFS`, no `final.mp4` or `thumbnail.jpg`), and `upload_shorts.py` uploads
+  with `containsSyntheticMedia = True`.
 
 When `audio/timing.json` exists: `$PY -m pipeline.episode advance <slug> narrated`.
 

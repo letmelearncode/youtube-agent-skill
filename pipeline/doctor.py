@@ -16,14 +16,16 @@ import os
 import shutil
 import sys
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from pipeline.config import Config, load_config
 
 MIN_FREE_BYTES = 20 * 1024**3
-INFORMATIONAL = {"elevenlabs_key", "api_audit"}
+INFORMATIONAL = {"elevenlabs_key", "gemini_key", "api_audit", "genvideo_rates"}
 SHOW_FIX = {"packs"}          # printed even when ok: which packs exist and which are experimental
 PIPELINE_VENV_PYTHON = Path("~/.venvs/yt-pipeline/bin/python")
+RATES_MAX_AGE_DAYS = 60
 
 
 LOCK_TEST_RECORD = "api-lock-test.md"
@@ -59,6 +61,41 @@ def elevenlabs_key(cfg: Config) -> str | None:
     if path.is_file():
         return path.read_text().strip() or None
     return None
+
+
+def gemini_key(cfg: Config) -> str | None:
+    """API key from env GEMINI_API_KEY, else <config_dir>/gemini.key."""
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if key:
+        return key
+    path = cfg.config_dir / "gemini.key"
+    if path.is_file():
+        return path.read_text().strip() or None
+    return None
+
+
+def _genvideo_rates_check(pack_dir: Path | None = None, today: date | None = None) -> Check:
+    from pipeline.genvideo import pack as load_gv_pack
+    try:
+        rates = load_gv_pack(pack_dir).get("rates", {})
+    except OSError:
+        return Check("genvideo_rates", True, "genvideo pack.toml not found", warn=True)
+    checked = str(rates.get("rates_checked", "unverified")).strip()
+    if not checked or checked.lower() == "unverified":
+        return Check("genvideo_rates", True,
+                     "genvideo [rates].rates_checked is unverified; verify Gemini API pricing before paid runs",
+                     warn=True)
+    try:
+        checked_date = date.fromisoformat(checked)
+    except ValueError:
+        return Check("genvideo_rates", True,
+                     f"genvideo [rates].rates_checked={checked!r} is not YYYY-MM-DD", warn=True)
+    age = ((today or date.today()) - checked_date).days
+    if age > RATES_MAX_AGE_DAYS:
+        return Check("genvideo_rates", True,
+                     f"genvideo rates_checked {checked} is {age} days old (> {RATES_MAX_AGE_DAYS}); re-verify pricing",
+                     warn=True)
+    return Check("genvideo_rates", True, f"checked {checked}")
 
 
 def _token_check(cfg: Config) -> Check:
@@ -121,6 +158,9 @@ def checks(cfg: Config) -> list[Check]:
         _token_check(cfg),
         Check("elevenlabs_key", True,
               "" if elevenlabs_key(cfg) else "needed only for clone weeks"),
+        Check("gemini_key", True,
+              "" if gemini_key(cfg) else "needed for Gemini TTS and genvideo"),
+        _genvideo_rates_check(),
         _disk_check(cfg),
         _api_audit_check(cfg),
         _packs_check(),

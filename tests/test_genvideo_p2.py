@@ -228,7 +228,7 @@ def test_overnight_standalone_plan_and_evals_targets(cfg, tmp_path, monkeypatch)
     assert load_profile(ep).style.name == "genvideo"
 
     # GENVIDEO_NO_SPEND=1 is forced by overnight.main
-    monkeypatch.delenv("GENVIDEO_NO_SPEND", raising=False)
+    monkeypatch.setenv("GENVIDEO_NO_SPEND", "0")
     monkeypatch.setenv("YTP_CAFFEINATED", "1")
     conf = tmp_path / "conf.toml"
     conf.write_text(f'episodes_dir = "{cfg.episodes_dir}"\nconfig_dir = "{cfg.config_dir}"\n')

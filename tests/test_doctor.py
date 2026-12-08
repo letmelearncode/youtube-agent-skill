@@ -1,3 +1,4 @@
+from datetime import date
 import os
 
 from pipeline import doctor
@@ -10,7 +11,7 @@ def by_name(cfg):
 def test_check_names(cfg):
     assert [c.name for c in doctor.checks(cfg)] == [
         "ffmpeg", "plugin", "cinematic_python", "pipeline_python", "config_file",
-        "oauth_token", "elevenlabs_key", "disk_space", "api_audit", "packs",
+        "oauth_token", "elevenlabs_key", "gemini_key", "genvideo_rates", "disk_space", "api_audit", "packs",
     ]
 
 
@@ -94,3 +95,30 @@ def test_api_audit_true_without_lock_record_warns(cfg, capsys):
 def test_api_audit_false_is_plain_info(cfg):
     c = by_name(cfg)["api_audit"]
     assert c.warn is False and "manual" in c.fix
+
+
+def test_gemini_key_and_never_printed(cfg, monkeypatch, capsys):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert doctor.gemini_key(cfg) is None
+    assert "Gemini TTS" in by_name(cfg)["gemini_key"].fix
+    cfg.config_dir.mkdir(exist_ok=True)
+    tok = "mock-gemini-value-001"
+    (cfg.config_dir / "gemini.key").write_text(tok + "\n")
+    assert doctor.gemini_key(cfg) == tok
+    monkeypatch.setattr(doctor, "load_config", lambda path=None: cfg)
+    doctor.main([])
+    out = capsys.readouterr().out
+    assert "gemini_key" in out and tok not in out
+
+
+def test_genvideo_rates_age_check(tmp_path):
+    p = tmp_path / "gv"
+    p.mkdir()
+    (p / "pack.toml").write_text('[rates]\nrates_checked = "unverified"\n')
+    assert doctor._genvideo_rates_check(p).warn is True
+    (p / "pack.toml").write_text('[rates]\nrates_checked = "2026-09-01"\n')
+    c_old = doctor._genvideo_rates_check(p, today=date(2026, 12, 8))
+    assert c_old.warn is True and "60" in c_old.fix
+    (p / "pack.toml").write_text('[rates]\nrates_checked = "2026-11-20"\n')
+    c_ok = doctor._genvideo_rates_check(p, today=date(2026, 12, 8))
+    assert c_ok.warn is False and "2026-11-20" in c_ok.fix

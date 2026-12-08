@@ -112,8 +112,13 @@ class _Gemini:
 
     def _download(self, url: str, out: Path) -> None:
         req = urllib.request.Request(url, headers={"x-goog-api-key": self._key})
-        with self.opener(req) as resp:
-            out.write_bytes(resp.read())
+        try:
+            with self.opener(req) as resp:
+                out.write_bytes(resp.read())
+        except GenVideoError:
+            raise
+        except Exception as e:   # never echo the request: it carries the key header
+            raise GenVideoError(f"{self.name} {self.model}: download failed: {type(e).__name__}: {e}") from None
 
 
 class VeoProvider(_Gemini):
