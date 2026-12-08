@@ -12,6 +12,7 @@ def test_check_names(cfg):
     assert [c.name for c in doctor.checks(cfg)] == [
         "ffmpeg", "plugin", "cinematic_python", "pipeline_python", "config_file",
         "oauth_token", "elevenlabs_key", "gemini_key", "genvideo_rates", "disk_space", "api_audit", "packs",
+        "motion2d",
     ]
 
 
@@ -122,3 +123,16 @@ def test_genvideo_rates_age_check(tmp_path):
     (p / "pack.toml").write_text('[rates]\nrates_checked = "2026-11-20"\n')
     c_ok = doctor._genvideo_rates_check(p, today=date(2026, 12, 8))
     assert c_ok.warn is False and "2026-11-20" in c_ok.fix
+
+
+def test_motion2d_check_is_informational(cfg, tmp_path):
+    from types import SimpleNamespace
+    c = doctor._motion2d_check(cfg)                      # no interpreter at the tmp path
+    assert c.ok and c.warn and "motion2d_python" in c.fix
+    py = tmp_path / "py"
+    py.write_text("")
+    cfg.motion2d_python = py
+    c = doctor._motion2d_check(cfg, run=lambda *a, **k: SimpleNamespace(returncode=1))
+    assert c.ok and c.warn and "skia" in c.fix
+    c = doctor._motion2d_check(cfg, run=lambda *a, **k: SimpleNamespace(returncode=0))
+    assert c.ok and not c.warn

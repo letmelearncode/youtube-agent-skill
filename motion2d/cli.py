@@ -245,16 +245,17 @@ def main(argv=None) -> int:
     from motion2d.core.timing import TimingError
     from motion2d.lib.charts import ChartError
     from motion2d.lib.maps import MapError
+    from motion2d.commons import CommonsError
     from motion2d.lib.photo import PhotoError
     try:
         film = None if a.command in ("render", "prepare", "fonts") else build(a.project, a.size, a.scene)
         return COMMANDS[a.command](a, film)
-    except (SceneError, TimingError, FontError, MapError, PhotoError, ChartError) as e:
-        print(e)
-        return 2
     except MissingGlyph as e:
         print(f"FAIL {e}")
         return 1
+    except (SceneError, TimingError, FontError, MapError, PhotoError, ChartError, CommonsError, ValueError) as e:
+        print(e)
+        return 2
 
 
 if __name__ == "__main__":

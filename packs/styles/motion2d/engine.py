@@ -9,8 +9,11 @@ never imports skia and every step runs under the overnight time limits. Nothing 
   cues  motion2d cues: film/sfx_cues.json in the plugin's format, from each item's declared cue
   sfx   the plugin's build_sfx.py, unchanged
   mix   the plugin's mix_soundtrack.py, unchanged (with the score, when there is one)
-Captions are the plugin's burn_captions.py, unchanged: it reads film/fonts/, which prep filled.
+Captions are the plugin's burn_captions.py, unchanged: it reads film/fonts/, which prep filled. A
+kit Short (build.json "kit": its Headline is the caption, spec §6.1) burns none: the video is copied
+as it is, and the SRT is still written.
 """
+import json
 from pathlib import Path
 
 from pipeline.config import REPO_ROOT
@@ -72,8 +75,21 @@ class Motion2DEngine:
             return [("captions", film_cmd(self.cfg, "burn_captions.py", project, "--srt-only", "--out", str(out)))]
         if video is None or audio is None:
             raise ValueError("burning captions needs the video and the audio it was rendered with")
+        if self.is_kit(project):
+            # burn_captions.py muxes the audio in; a copy must too. Paths are relative to film/.
+            p = Path(project)
+            return [("burn", ["ffmpeg", "-v", "error", "-y", "-i", str(p / video), "-i", str(p / audio),
+                              "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-shortest",
+                              str(p / out)])]
         return [("burn", film_cmd(self.cfg, "burn_captions.py", project, "--video", str(video),
                                   "--audio", str(audio), "--out", str(out)))]
+
+    @staticmethod
+    def is_kit(project: Path) -> bool:
+        try:
+            return bool(json.loads((Path(project) / "build.json").read_text()).get("kit"))
+        except (OSError, ValueError):
+            return False
 
     def items_at(self, project: Path, t, size: str) -> list[Step]:
         """One moment, or an iterable of them; motion2d prints one JSON line per moment."""

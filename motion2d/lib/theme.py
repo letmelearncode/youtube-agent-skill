@@ -28,7 +28,15 @@ THEMES = {
         "secondary": (120, 138, 160), "accent": (226, 70, 56), "good": (70, 140, 100), "bad": (200, 50, 46),
         "muted": (204, 208, 216), "sky": (200, 214, 226), "ground": (182, 184, 186), "neutral": (140, 144, 150),
     },
+    # dark navy ground, paper-white line art, three signal colours with fixed meanings (spec §6.1):
+    # lime = good (the fix, the answer), red = bad (danger, the problem), amber = accent (a measure)
+    "blueprint": {
+        "ink": (236, 242, 248), "paper": (236, 242, 248), "bg": (14, 26, 46), "primary": (120, 170, 226),
+        "secondary": (64, 96, 140), "accent": (246, 180, 52), "good": (164, 222, 62), "bad": (236, 72, 64),
+        "muted": (40, 62, 94), "sky": (20, 36, 62), "ground": (28, 46, 74), "neutral": (130, 150, 176),
+    },
 }
+DARK_THEMES = {"blueprint"}      # ink is light on these: text reads light-on-dark
 
 SKIN = [(244, 208, 177), (224, 172, 130), (198, 134, 92), (160, 102, 66), (118, 74, 46)]
 HAIR = [(30, 26, 24), (70, 48, 36), (120, 86, 56), (200, 170, 120), (180, 180, 180)]

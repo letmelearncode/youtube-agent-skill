@@ -35,4 +35,4 @@ def build(project, size=(1920, 1080), scene: str = "scene.py"):
     from motion2d.core.film import Film
     if not isinstance(film, Film):
         raise SceneError(f"build_film returned {type(film).__name__}, not a Film")
-    return film
+    return film.finish()

@@ -7,7 +7,8 @@ lock-test record (<config_dir>/api-lock-test.md): docs/api-audit/README.md says 
 set the flag only after the lock test or an approved audit, and the record is how
 a later session (or another agent) can tell that happened. packs validates every pack under
 packs/ (pipeline.profile): a broken pack fails, and experimental packs and folders that are
-not packs yet are reported.
+not packs yet are reported. motion2d (informational: only motion2d episodes need it) checks that
+the motion2d interpreter imports skia and that the pack's fonts are in place.
 
     python -m pipeline.doctor [--config PATH]
 """
@@ -22,7 +23,7 @@ from pathlib import Path
 from pipeline.config import Config, load_config
 
 MIN_FREE_BYTES = 20 * 1024**3
-INFORMATIONAL = {"elevenlabs_key", "gemini_key", "api_audit", "genvideo_rates"}
+INFORMATIONAL = {"elevenlabs_key", "gemini_key", "api_audit", "genvideo_rates", "motion2d"}
 SHOW_FIX = {"packs"}          # printed even when ok: which packs exist and which are experimental
 PIPELINE_VENV_PYTHON = Path("~/.venvs/yt-pipeline/bin/python")
 RATES_MAX_AGE_DAYS = 60
@@ -140,6 +141,24 @@ def _packs_check() -> Check:
     return Check("packs", True, "; ".join(notes), warn=bool(experimental))
 
 
+def _motion2d_check(cfg: Config, run=None) -> Check:
+    import subprocess
+    from pipeline.config import REPO_ROOT
+    py = cfg.motion2d_python or cfg.cinematic_python
+    fonts = REPO_ROOT / "packs" / "styles" / "motion2d" / "fonts"
+    if not py.is_file():
+        return Check("motion2d", True, f"no interpreter at {py}: set motion2d_python in config.toml "
+                     "(only motion2d episodes need it)", warn=True)
+    run = run or subprocess.run
+    r = run([str(py), "-c", "import skia, numpy, PIL"], capture_output=True, text=True)
+    if r.returncode != 0:
+        return Check("motion2d", True, f"{py} cannot import skia: {py} -m pip install skia-python numpy pillow",
+                     warn=True)
+    if not fonts.is_dir() or not any(fonts.glob("*.ttf")):
+        return Check("motion2d", True, f"the motion2d pack's fonts are missing from {fonts}", warn=True)
+    return Check("motion2d", True, "")
+
+
 def checks(cfg: Config) -> list[Check]:
     config_file = cfg.config_dir / "config.toml"
     pipeline_python_ok = PIPELINE_VENV_PYTHON.expanduser().is_file()
@@ -164,6 +183,7 @@ def checks(cfg: Config) -> list[Check]:
         _disk_check(cfg),
         _api_audit_check(cfg),
         _packs_check(),
+        _motion2d_check(cfg),
     ]
 
 
