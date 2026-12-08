@@ -77,7 +77,7 @@ The build waits on these only where marked.
 
 | # | Decision | Default | Blocks |
 | --- | --- | --- | --- |
-| D1 | How the video reaches Meta: **(a)** link the Instagram account to a Facebook Page and use Facebook Login with the resumable upload (no hosting), or **(b)** Instagram Login with a temporary public link on storage the owner sets up (for example a Cloudflare R2 bucket and a presigned URL valid 15 min, deleted after publish) | (a) if the owner has or will make a Page, since nothing leaves this Mac except to Meta | phase 3 only |
+| D1 | **Decided 2026-12-08 by the owner: (a), "Link a fb page"; the Meta app is already created.** How the video reaches Meta: **(a)** link the Instagram account to a Facebook Page and use Facebook Login with the resumable upload (no hosting), or **(b)** Instagram Login with a temporary public link on storage the owner sets up (for example a Cloudflare R2 bucket and a presigned URL valid 15 min, deleted after publish) | (a) if the owner has or will make a Page, since nothing leaves this Mac except to Meta | phase 3 only |
 | D2 | Reel content: the full Short, or a 20–30 s teaser ending on the open question | the full Short | nothing (`meta/insta.json` can switch later) |
 | D3 | When Instagram posts can go out | only after the YouTube video is **public**, checked through the YouTube API, so "link in bio" leads somewhere | phase 2 rule |
 
@@ -130,7 +130,20 @@ Caption rules, checked in code:
 - Each finished post goes into `meta/insta_posted.json` (`media_id`, `permalink`, `at`). A re-run skips what is already there, so nothing is posted twice.
 - D1 (b) only: the temporary public object is deleted after `FINISHED` or after an error, in a `finally` block.
 
-**Transport.** Write one `Publisher` with two backends behind it, `ResumablePublisher` (D1 a) and `UrlPublisher` (D1 b, with a small `Host` interface: put, URL, delete). Build both with a fake HTTP opener in phase 2; phase 3 wires up the one the owner picks.
+**Auth for D1 (a).** The token that publishes is a **Page access token** with `instagram_basic`,
+`instagram_content_publish`, `pages_read_engagement` and `pages_show_list` (plus
+`instagram_manage_comments` for the first comment and `instagram_manage_insights` for phase 4,
+once their pages are read). It is not the app's "client token". `auth login` takes the app id and
+the app secret, and a short-lived user token from the Graph API Explorer, each from a hidden prompt.
+It exchanges the user token for a long-lived one (`GET /oauth/access_token?grant_type=fb_exchange_token`),
+reads `GET /me/accounts` for the Page token (it does not expire while the user token's grant
+stands), then reads `GET /<page-id>?fields=instagram_business_account` for the IG user id. It saves
+`{page_id, ig_user_id, page_token, app_id}` to `<config_dir>/instagram.json` (0600), with the app
+secret in `<config_dir>/meta_app.secret` (0600). Check the exchange and `me/accounts` steps against
+Meta's current Facebook Login docs before P3.
+
+**Transport.** Build `ResumablePublisher` (D1 a) first. `UrlPublisher` stays an interface stub with
+a test only. Write one `Publisher` with two backends behind it, `ResumablePublisher` (D1 a) and `UrlPublisher` (D1 b, with a small `Host` interface: put, URL, delete). Build both with a fake HTTP opener in phase 2; phase 3 wires up the one the owner picks.
 
 **Auth.** `python -m pipeline.instagram.auth`:
 - `login`: the owner pastes the token from the Meta app's dashboard into a hidden prompt, never as an argument. It is saved to `<config_dir>/instagram.json` (mode 0600, with `ig_user_id` and `expires_at`).

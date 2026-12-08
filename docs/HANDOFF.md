@@ -180,7 +180,8 @@ words in `meta/insta_approved.json`).
 
 ## Where things stand
 
-- Instagram `@the_business_decode_976` is a professional account (owner, 2026-12-08). No Meta app yet.
+- Instagram `@the_business_decode_976` is a professional account. The owner has created the Meta app and
+  chose D1 (a), "Link a fb page". The Page link and the token are not done yet: phase 3.
 - The chenab-bridge YouTube video is private (`xj8IaDIhibg`); D3 means nothing goes to Instagram
   until the owner makes it public.
 - Handles already in `~/.config/yt-pipeline/config.toml`: `channel_name`, `youtube_handle`,
