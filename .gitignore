@@ -3,3 +3,5 @@ __pycache__/
 .DS_Store
 episodes/
 .venv*/
+templates/motion2d/out/
+templates/motion2d/sfx_cues.json
