@@ -26,6 +26,8 @@ DEFAULT_CINEMATIC_PYTHON = Path("~/claude-folder/.venv-cinematic/bin/python")
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RENDER_TIMEOUT_MINUTES = 360.0
 DEFAULT_STEP_TIMEOUT_MINUTES = 30.0
+DEFAULT_GENVIDEO_CAP_USD = 15.0
+DEFAULT_GENVIDEO_REROLLS = 2
 
 
 @dataclass
@@ -40,6 +42,8 @@ class Config:
     render_timeout_minutes: float = DEFAULT_RENDER_TIMEOUT_MINUTES
     step_timeout_minutes: float = DEFAULT_STEP_TIMEOUT_MINUTES
     motion2d_python: Path | None = None    # the motion2d style's interpreter; None means cinematic_python
+    genvideo_cost_cap_usd: float = DEFAULT_GENVIDEO_CAP_USD      # per episode, every paid call counted
+    genvideo_max_rerolls: int = DEFAULT_GENVIDEO_REROLLS          # per shot, after the first take
 
 
 def _minutes(data: dict, key: str, default: float) -> float:
@@ -73,4 +77,16 @@ def load_config(path: Path | None = None) -> Config:
                                         DEFAULT_RENDER_TIMEOUT_MINUTES),
         step_timeout_minutes=_minutes(data, "step_timeout_minutes", DEFAULT_STEP_TIMEOUT_MINUTES),
         motion2d_python=Path(data["motion2d_python"]).expanduser() if "motion2d_python" in data else None,
+        genvideo_cost_cap_usd=_positive(data, "genvideo_cost_cap_usd", DEFAULT_GENVIDEO_CAP_USD),
+        genvideo_max_rerolls=int(_positive(data, "genvideo_max_rerolls", DEFAULT_GENVIDEO_REROLLS, zero=True)),
     )
+
+
+def _positive(data: dict, key: str, default: float, zero: bool = False) -> float:
+    """A finite number from the file (positive, or also 0 with zero=True), else the default with a warning."""
+    value = data.get(key, default)
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) \
+            and (value > 0 or (zero and value == 0)):
+        return float(value)
+    print(f"config: {key} = {value!r} is not a valid number; using {default:g}", file=sys.stderr)
+    return float(default)

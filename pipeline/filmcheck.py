@@ -230,9 +230,12 @@ def idle_stretches(moments: list[dict], voiced: list[tuple[float, float]],
 
 
 def _counts_for_safe(item: dict, roles: tuple | None = None) -> bool:
-    if item.get("role") in ("backdrop", "tag") or not item.get("rect"):
+    role = item.get("role")
+    if role in ("backdrop", "tag") or not item.get("rect"):
         return False
-    if roles is not None and item.get("role") in roles:
+    if role == "caption":
+        return roles is not None and "caption" in roles
+    if roles is not None and role in roles:
         return True
     return bool(item.get("hero")) or any(ch.isdigit() for ch in str(item.get("text") or ""))
 
@@ -317,6 +320,7 @@ CHECK_TOOLS = {
     # style -> check -> how to build the command: ("tool", tools/film script) or ("motion2d", cli args)
     "documentary": {"fonts": ("tool", "export_fonts.py"), "glyphs": ("tool", "check_glyphs.py")},
     "motion2d": {"fonts": ("motion2d", "fonts"), "glyphs": ("motion2d", "texts", "--check")},
+    "genvideo": {"fonts": ("genvideo", "fonts"), "glyphs": ("genvideo", "glyphs")},
 }
 
 
@@ -331,6 +335,8 @@ def check_cmd(ep, cfg: Config, check: str) -> list[str]:
         raise ValueError(f"style {style!r} has no {check} check yet") from None
     if how[0] == "tool":
         return tool_cmd(cfg, how[1], film)
+    if how[0] == "genvideo":      # the pipeline venv: genvideo is Pillow and ffmpeg only
+        return [sys.executable, str(REPO_ROOT / "pipeline" / "genvideo" / "cli.py"), how[1], "--project", str(film)]
     python = cfg.motion2d_python or cfg.cinematic_python
     return [str(python), str(REPO_ROOT / "motion2d" / "cli.py"), how[1], "--project", str(film), *how[2:]]
 
@@ -372,7 +378,10 @@ def safe(ep, cfg: Config, size: str, capture=_capture) -> int:
     from pipeline import profile
     w, h = (int(v) for v in size.lower().split("x"))
     roles = None
-    if h > w:
+    if h > w and ep.standalone_short:      # the whole film is the Short
+        zones, roles = pack_zones(profile.load(ep).style)
+        times = even_times(float(_timing(ep)["total_duration"]))
+    elif h > w:
         spans_path = ep.folder.resolve() / "meta" / "shorts.json"
         if not spans_path.is_file():
             print(f"no {spans_path}: write the Shorts spans first (/yt-shorts)")

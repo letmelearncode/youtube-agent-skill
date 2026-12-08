@@ -67,6 +67,8 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
     """
     project = ep.folder.resolve() / "film"
     engine = profile.load(ep).engine(cfg)
+    if ep.standalone_short:
+        return _standalone_plan(ep, cfg, project, engine)
     return [
         ("fonts", check_cmd(ep, cfg, "fonts")),
         ("glyphs", check_cmd(ep, cfg, "glyphs")),
@@ -79,10 +81,30 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
     ]
 
 
+_SHORT_RAW = "../out/shorts/short1_raw.mp4"
+
+
+def _standalone_plan(ep: Episode, cfg: Config, project: Path, engine) -> list[tuple[str, list[str] | None]]:
+    """A standalone Short (genvideo spec §7.2): one 9:16 film, burned captions and the SRT the upload
+    attaches; no 16:9 final, no thumbnail. Paths are relative to film/."""
+    (ep.folder / "out" / "shorts").mkdir(parents=True, exist_ok=True)
+    return [
+        ("fonts", check_cmd(ep, cfg, "fonts")),
+        ("glyphs", check_cmd(ep, cfg, "glyphs")),
+        *engine.prepare(project, assets=False),
+        *engine.render(project, _SHORT_RAW, shorts_render.vertical_size(), audio=_MIX),
+        *engine.captions(project, "../out/shorts/short1.mp4", video=_SHORT_RAW, audio=_MIX),
+        *engine.captions(project, "../out/captions.srt", srt_only=True),
+    ]
+
+
 def prep_problems(ep: Episode) -> list[str]:
     """What the style's prepare should have produced for film/ and did not; [] when prepped."""
-    if profile.load(ep).style.name == "motion2d":
+    style = profile.load(ep).style.name
+    if style == "motion2d":
         return _motion2d_prep_problems(ep)
+    if style == "genvideo":
+        return _genvideo_prep_problems(ep)
     prep = ep.folder / "film" / "assets" / "prep"
     missing = [name for name in PREP_TEXTURES if not (prep / name).is_file()]
     problems = [f"missing textures in {prep}: {', '.join(missing)}"] if missing else []
@@ -119,6 +141,13 @@ def _motion2d_prep_problems(ep: Episode) -> list[str]:
             return [f"{film / 'build.json'} is unreadable: {e!r}"]
         problems += [f"build problem: {p}" for p in found]
     return problems
+
+
+def _genvideo_prep_problems(ep: Episode) -> list[str]:
+    """genvideo renders from the script, the narration and its timing (genvideo spec §4)."""
+    film = ep.folder / "film"
+    return [f"missing {film / name}" for name in ("script.json", "audio/timing.json", "audio/narration.m4a")
+            if not (film / name).is_file()]
 
 
 def _prepare_fix(ep: Episode, cfg: Config) -> str:
@@ -183,7 +212,11 @@ def run_shorts(ep: Episode, cfg: Config, runner: Runner | None = None) -> None:
     try:
         preflight(ep, cfg)
         step = "shorts"
-        shorts_render.render_all(ep, cfg, _runner(cfg, step, runner))
+        if ep.standalone_short:
+            if not (ep.folder / "out" / "shorts" / "short1.mp4").is_file():
+                raise EpisodeError("a standalone Short renders out/shorts/short1.mp4 in its render step; it is missing")
+        else:
+            shorts_render.render_all(ep, cfg, _runner(cfg, step, runner))
         ep.advance("shorts_rendered")
     except Exception as e:
         ep.fail(step, str(e))
@@ -235,6 +268,8 @@ def main(argv: list[str] | None = None) -> int:
                                   *(sys.argv[1:] if argv is None else argv)],
                    {**os.environ, "YTP_CAFFEINATED": "1"})
         return 0  # only reached when execvpe is stubbed out
+    # No paid provider call ever happens overnight or in a dry run (genvideo spec §4): every step inherits this.
+    os.environ["GENVIDEO_NO_SPEND"] = "1"
     cfg = load_config(Path(args.config) if args.config else None)
     try:
         episodes = _episodes(cfg, args.episode)

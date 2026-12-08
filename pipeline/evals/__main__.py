@@ -78,6 +78,15 @@ def collect_stills(folder: Path, stills_dir: str | None = None, run=subprocess.r
                 p = out_dir / f"{short.stem}-{int(f * 100):02d}.png"
                 if p.is_file() or _frame(short, dur * f, FRAME_SIZE["portrait"], p, run):
                     stills.append({"path": p, "kind": "short", "line": None, "t": round(dur * f, 2)})
+    if not stills and not final.is_file():          # a standalone Short: sample the Short itself
+        for short in sorted((folder / "out" / "shorts").glob("short[0-9]*.mp4")):
+            if short.stem.endswith("_raw"):
+                continue
+            dur = _duration(short, run)
+            for f in SHORT_SAMPLES if dur else ():
+                p = out_dir / f"{short.stem}-{int(f * 100):02d}.png"
+                if p.is_file() or _frame(short, dur * f, FRAME_SIZE["portrait"], p, run):
+                    stills.append({"path": p, "kind": "short", "line": None, "t": round(dur * f, 2)})
     if not stills:
         probe = folder / "film" / "out" / "probe"
         if probe.is_dir():

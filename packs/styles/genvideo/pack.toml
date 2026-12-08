@@ -1,0 +1,28 @@
+# Style pack: genvideo, generative AI video Shorts (docs/specs/2026-12-08-generative-ai-video-spec.md §4).
+# Experimental until its reference episode passes Gate 3 and the owner promotes it.
+status = "experimental"
+engine = "engine.py:GenVideoEngine"
+reference_doc = "packs/styles/genvideo/STYLE.md"
+shorts_max_seconds = 180.0
+target_lufs = -13.0
+true_peak_max = -1.0
+max_ai_clips = 12                 # per Short; the other beats are hud / code-drawn plates
+clip_seconds = 8.0                # billed length of one generated clip
+max_rerolls_per_shot = 2
+
+[models]                          # confirm the exact IDs in the Gemini API docs before the first paid call
+hero = "veo-3.1-fast"
+i2v = "veo-3.1-lite"
+still = "gemini-image"
+
+[rates]                           # USD per billed second (video) or per image (still): estimates from the spec
+rates_checked = "unverified"      # set to the date (YYYY-MM-DD) the rates were checked; doctor warns past 60 days
+"veo-3.1-fast" = 0.10
+"veo-3.1-lite" = 0.05
+still = 0.04
+
+[safe_zone]                       # Shorts UI zones, fractions of the 9:16 frame
+top = 0.14
+bottom = 0.30
+right = 0.12
+checked_roles = ["hero", "stat", "hud", "caption"]   # "backdrop" and "tag" are not checked
