@@ -42,8 +42,11 @@ class CharacterSpec:
     role: str = "primary"
     accent_role: str = "accent"
     paper_role: str = "paper"
+    head_scale: float = 1.25
 
     def __post_init__(self) -> None:
+        if not 0.8 <= self.head_scale <= 1.6:
+            raise ValueError(f"head_scale {self.head_scale} must be in 0.8..1.6")
         if self.build not in BUILDS:
             raise ValueError(f"unknown build {self.build!r}")
         if self.hair_style not in HAIR_STYLES:
@@ -62,23 +65,22 @@ class CharacterSpec:
             raise ValueError(f"hair_color index {self.hair_color} must be in 0..4")
 
 
-_JAMSHEDJI = CharacterSpec(
-    name="Jamshedji", build="broad", height=1.02, skin=2, hair_style="short_crop", hair_color=4,
+_VIKRAM = CharacterSpec(
+    name="Vikram", build="broad", height=1.02, skin=2, hair_style="short_crop", hair_color=4,
     facial_hair="moustache", glasses="none", clothes="sherwani", headwear="topi", era="1890s",
     role="primary", accent_role="accent",
 )
 
 PRESETS: dict[str, CharacterSpec] = {
-    "jamshedji": _JAMSHEDJI,
-    "jamsetji": _JAMSHEDJI,
+    "vikram": _VIKRAM,
     "ananya": CharacterSpec(
         name="Ananya", build="average", height=0.98, skin=2, hair_style="bun", hair_color=0,
-        facial_hair="none", glasses="round", clothes="sari", headwear="none", era="modern",
+        facial_hair="none", glasses="none", clothes="sari", headwear="none", era="modern",
         role="secondary", accent_role="accent",
     ),
     "rajesh": CharacterSpec(
         name="Rajesh", build="compact", height=0.96, skin=3, hair_style="short_crop", hair_color=1,
-        facial_hair="stubble", glasses="square", clothes="kurta", headwear="cap", era="modern",
+        facial_hair="stubble", glasses="none", clothes="kurta", headwear="cap", era="modern",
         role="good", accent_role="accent",
     ),
     "meera": CharacterSpec(
@@ -113,7 +115,7 @@ PRESETS: dict[str, CharacterSpec] = {
     ),
     "zoya": CharacterSpec(
         name="Zoya", build="average", height=0.99, skin=4, hair_style="curly", hair_color=0,
-        facial_hair="none", glasses="round", clothes="overalls", headwear="none", era="modern",
+        facial_hair="none", glasses="none", clothes="overalls", headwear="none", era="modern",
         role="good", accent_role="accent",
     ),
 }
