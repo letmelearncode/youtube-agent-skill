@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="/">Board</a> / <a href="/e/{{ ep_id }}">{{ ep.slug }}</a> / <span>Gate {{ gate.gate }}</span>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h1>Gate {{ gate.gate }}: {{ gate.needed_state }} &rarr; {{ gate.target_state }}</h1>
+    <div class="gate-status-badges">
+      <span class="badge badge-neutral">Current: {{ ep.state }}</span>
+      {% if gate.is_at_gate %}
+        <span class="badge badge-green">At Gate {{ gate.gate }}</span>
+      {% else %}
+        <span class="badge badge-amber">Needs {{ gate.needed_state }}</span>
+      {% endif %}
+      {% if gate.already_approved %}
+        <span class="badge badge-green">Approved</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if gate.already_approved and gate.approval_record %}
+    <div class="alert alert-green">
+      <strong>Recorded approval:</strong>
+      source=<code>{{ gate.approval_record.get("source", "cli") }}</code>,
+      at=<code>{{ gate.approval_record.get("at", "") }}</code>
+      {% if gate.approval_record.get("note") %} &mdash; "{{ gate.approval_record.get("note") }}"{% endif %}
+    </div>
+  {% endif %}
+
+  {% if gate.experimental_packs %}
+    <div class="alert alert-amber pack-experimental">
+      <strong>Experimental pack(s):</strong> {{ gate.experimental_packs|join(", ") }}.
+      {% if gate.gate == 3 %}
+        Gate 3 refuses experimental packs (only the owner can promote a pack in its <code>pack.toml</code>).
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if gate.checks_off %}
+    <p class="muted">Checks switched off: {{ gate.checks_off|join(", ") }}</p>
+  {% endif %}
+</section>
+
+<div id="action-result">
+  {% include "_run_result.html" %}
+</div>
+
+<section class="card evidence-card">
+  <h2>Gate {{ gate.gate }} Evidence</h2>
+
+  {% if gate.gate == 1 %}
+    <p>
+      <strong>Script:</strong> {{ detail.script.word_count }} words at {{ detail.script.words_per_minute }} wpm
+      &rarr; <strong>Estimated runtime: {{ detail.script.estimated_runtime_display }}</strong>
+    </p>
+    {% if detail.script.sources_skip_reason %}
+      <div class="alert alert-amber">{{ detail.script.sources_skip_reason }}</div>
+    {% endif %}
+    {% if detail.script.sources_problems %}
+      <div class="alert alert-red">
+        <strong>Sources problems:</strong>
+        <ul>{% for p in detail.script.sources_problems %}<li>{{ p }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+    {% if detail.script.script_error %}
+      <div class="alert alert-red">{{ detail.script.script_error }}</div>
+    {% endif %}
+    {% for take in detail.script.takes %}
+      <h3>Take: {{ take.take or "(unnamed)" }}</h3>
+      <table class="data-table">
+        <thead><tr><th>ID</th><th>Line</th><th>Sources</th></tr></thead>
+        <tbody>
+          {% for ln in take.lines %}
+            <tr>
+              <td class="mono">{{ ln.id if ln.id is not none else "-" }}</td>
+              <td>{{ ln.spoken or ln.text }}</td>
+              <td>
+                {% if ln.claim %}<span class="badge badge-neutral">claim</span>{% endif %}
+                {% for s in ln.sources %}
+                  <div><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">[{{ s.id }}] {{ s.title }}</a></div>
+                {% endfor %}
+                {% for mid in ln.missing_sources %}
+                  <span class="badge badge-red">missing: {{ mid }}</span>
+                {% endfor %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endfor %}
+
+  {% elif gate.gate == 2 %}
+    <p><strong>Look:</strong> {{ detail.look.look or "unset" }}</p>
+    <div class="action-bar">
+      <form method="post" action="/e/{{ ep_id }}/actions/filmcheck" hx-post="/e/{{ ep_id }}/actions/filmcheck" hx-target="#action-result" class="inline-action">
+        <input type="hidden" name="check" value="frames">
+        <button type="submit" class="btn btn-secondary">Run filmcheck frames</button>
+        <code class="cmd-preview">{{ filmcheck_frames_preview }}</code>
+      </form>
+      <form method="post" action="/e/{{ ep_id }}/actions/filmcheck" hx-post="/e/{{ ep_id }}/actions/filmcheck" hx-target="#action-result" class="inline-action">
+        <input type="hidden" name="check" value="glyphs">
+        <button type="submit" class="btn btn-secondary">Run filmcheck glyphs</button>
+        <code class="cmd-preview">{{ filmcheck_glyphs_preview }}</code>
+      </form>
+    </div>
+    {% if detail.look.probe_stills %}
+      <div class="stills-grid">
+        {% for still in detail.look.probe_stills %}
+          <figure class="still-card">
+            <img src="/e/{{ ep_id }}/media/{{ still.rel_path }}" alt="{{ still.name }}" loading="lazy">
+            <figcaption>{{ still.name }}</figcaption>
+          </figure>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">No probe stills found.</p>
+    {% endif %}
+
+  {% elif gate.gate == 3 %}
+    <h3>Final Film &amp; Package</h3>
+    <p>
+      <strong>Title:</strong> {{ detail.package.title or "(missing)" }} &middot;
+      {% if detail.package.ready_valid %}
+        <span class="badge badge-green">ready.validate: PASS</span>
+      {% else %}
+        <span class="badge badge-red">ready.validate: {{ detail.package.ready_problems|length }} issue(s)</span>
+      {% endif %}
+    </p>
+    {% if detail.package.ready_problems %}
+      <div class="alert alert-red">
+        <ul>{% for p in detail.package.ready_problems %}<li>{{ p }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+    {% if detail.package.final_video %}
+      <p><a href="/e/{{ ep_id }}/media/{{ detail.package.final_video.rel_path }}">Final video ({{ detail.package.final_video.rel_path }})</a></p>
+    {% else %}
+      <p class="muted">Final video not found.</p>
+    {% endif %}
+    {% if detail.package.thumbnail %}
+      <img class="thumb-preview" src="/e/{{ ep_id }}/media/{{ detail.package.thumbnail.rel_path }}" alt="Thumbnail">
+    {% endif %}
+    <pre class="pre-wrap">{{ detail.package.description or "(no description)" }}</pre>
+
+    <h3>Shorts ({{ detail.shorts.spans|length }})</h3>
+    {% if detail.shorts.validation_problems %}
+      <div class="alert alert-red">
+        <ul>{% for p in detail.shorts.validation_problems %}<li>{{ p }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+    {% for s in detail.shorts.spans %}
+      <div class="short-card">
+        <strong>Short #{{ s.index }}</strong> &mdash; {{ s.hook }}
+        {% if s.rendered_file %}
+          (<a href="/e/{{ ep_id }}/media/{{ s.rendered_file.rel_path }}">{{ s.rendered_file.name }}</a>)
+        {% else %}
+          <span class="muted">(not rendered)</span>
+        {% endif %}
+      </div>
+    {% else %}
+      <p class="muted">No Shorts defined.</p>
+    {% endfor %}
+  {% endif %}
+</section>
+
+<section class="grid-two">
+  <div class="card decision-card">
+    <h2>Approve Gate {{ gate.gate }}</h2>
+    <p class="muted">Note is optional on Approve. Approval records <code>source: "panel"</code> in <code>state.json</code>.</p>
+    <form method="post" action="/e/{{ ep_id }}/gate/{{ gate.gate }}/approve" id="approve-form" class="stacked-form">
+      <label>
+        Approval note (optional)
+        <textarea name="note" id="approve-note" rows="2" placeholder="Optional note saved next to approval"></textarea>
+      </label>
+      <div class="cmd-preview-box">
+        <span class="label">Exact command:</span>
+        <code id="approve-cmd-preview" class="cmd-preview">{{ approve_cmd_preview }}</code>
+      </div>
+      <button type="submit" class="btn btn-primary">Approve Gate {{ gate.gate }}</button>
+    </form>
+  </div>
+
+  <div class="card decision-card">
+    <h2>Send back (reset-to)</h2>
+    <p class="muted">Note is <strong>required</strong> on Send back. Clears progress and later gate approvals.</p>
+    <form method="post" action="/e/{{ ep_id }}/gate/{{ gate.gate }}/reset-to" id="reset-form" class="stacked-form">
+      <label>
+        Reset to state
+        <select name="state" id="reset-state" {% if not gate.earlier_states %}disabled{% endif %}>
+          {% for st in gate.earlier_states %}
+            <option value="{{ st }}" {% if loop.last %}selected{% endif %}>{{ st }}</option>
+          {% else %}
+            <option value="">(no earlier state)</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        Reason / fix note (required)
+        <textarea name="note" id="reset-note" rows="2" required placeholder="Explain what needs fixing before re-review"></textarea>
+      </label>
+      <div class="cmd-preview-box">
+        <span class="label">Exact command:</span>
+        <code id="reset-cmd-preview" class="cmd-preview">{{ reset_cmd_preview }}</code>
+      </div>
+      <button type="submit" class="btn btn-danger" {% if not gate.earlier_states %}disabled{% endif %}>Send back</button>
+    </form>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var approveNote = document.getElementById("approve-note");
+    var approvePreview = document.getElementById("approve-cmd-preview");
+    if (approveNote && approvePreview) {
+      var baseApprove = approvePreview.textContent.replace(/ --source panel$/, "");
+      approveNote.addEventListener("input", function () {
+        var val = approveNote.value.trim();
+        if (!val) {
+          approvePreview.textContent = baseApprove + " --source panel";
+        } else {
+          var quoted = "'" + val.replace(/'/g, "'\"'\"'") + "'";
+          approvePreview.textContent = baseApprove + " --note " + quoted + " --source panel";
+        }
+      });
+    }
+
+    var resetState = document.getElementById("reset-state");
+    var resetPreview = document.getElementById("reset-cmd-preview");
+    if (resetState && resetPreview) {
+      var tokens = resetPreview.textContent.trim().split(" ");
+      resetState.addEventListener("change", function () {
+        if (!resetState.value) return;
+        tokens[tokens.length - 1] = resetState.value;
+        resetPreview.textContent = tokens.join(" ");
+      });
+    }
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }} · YT Pipeline Control Panel</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="/">YT Pipeline Panel</a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/" class="nav-link {% if active_nav == 'board' %}active{% endif %}">Board</a>
+        <a href="/new" class="nav-link {% if active_nav == 'new' %}active{% endif %}">New episode</a>
+        <a href="/packs" class="nav-link {% if active_nav == 'packs' %}active{% endif %}">Packs</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="page-main" class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    document.addEventListener("htmx:beforeSwap", function (evt) {
+      if (evt.detail.xhr.status === 400 || evt.detail.xhr.status === 422) {
+        evt.detail.shouldSwap = true;
+        evt.detail.isError = false;
+      }
+    });
+
+    document.addEventListener("click", function (evt) {
+      var btn = evt.target.closest(".copy-btn");
+      if (!btn) return;
+      var text = btn.getAttribute("data-copy") || "";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          var orig = btn.textContent;
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = orig; }, 1200);
+        });
+      }
+    });
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

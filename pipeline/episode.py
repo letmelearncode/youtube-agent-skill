@@ -16,7 +16,7 @@ any experimental pack (it can be built and judged, never shipped).
     python -m pipeline.episode profile <slug> [--category C] [--language L] [--style S]
     python -m pipeline.episode status <slug>
     python -m pipeline.episode list
-    python -m pipeline.episode approve <slug> <gate> [--note TEXT]
+    python -m pipeline.episode approve <slug> <gate> [--note TEXT] [--source cli|panel]
     python -m pipeline.episode advance <slug> <state>
     python -m pipeline.episode reset-to <slug> <state>
     python -m pipeline.episode link <slug> <youtube-url>
@@ -46,6 +46,7 @@ STATES: tuple[str, ...] = (
 )
 GATES = {"script_approved": 1, "look_approved": 2, "final_approved": 3}
 VOICES = ("owner", "clone")
+APPROVAL_SOURCES = ("cli", "panel")
 SUBDIRS = ("film", "raw", "out/shorts", "meta", "reports")
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -231,7 +232,9 @@ class Episode:
         self._enter(to)
         self._save()
 
-    def approve(self, gate: int, note: str = "") -> None:
+    def approve(self, gate: int, note: str = "", source: str = "cli") -> None:
+        if source not in APPROVAL_SOURCES:
+            raise EpisodeError(f"approval source must be one of {APPROVAL_SOURCES}, got {source!r}")
         if gate not in GATES.values():
             raise EpisodeError(f"unknown gate {gate!r}; gates are {sorted(GATES.values())}")
         gated = next(s for s, g in GATES.items() if g == gate)
@@ -250,7 +253,7 @@ class Episode:
             problems = check_folder(self._folder)
             if problems:
                 raise EpisodeError("gate 1 blocked, sources check failed:\n" + "\n".join(problems))
-        self._d["approvals"][str(gate)] = {"at": _now(), "note": note}
+        self._d["approvals"][str(gate)] = {"at": _now(), "note": note, "source": source}
         self._save()
 
     def reset_to(self, state: str) -> None:
@@ -376,7 +379,7 @@ def _run(args: argparse.Namespace) -> None:
         if cmd == "status":
             print(_describe(ep))
         elif cmd == "approve":
-            ep.approve(args.gate, args.note)
+            ep.approve(args.gate, args.note, source=args.source)
             print(f"gate {args.gate} approved for {ep.folder.name}")
         elif cmd == "advance":
             ep.advance(args.to)
@@ -408,7 +411,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("list")
     sub.add_parser("status").add_argument("slug")
     p = sub.add_parser("approve"); p.add_argument("slug"); p.add_argument("gate", type=int)
-    p.add_argument("--note", default="")
+    p.add_argument("--note", default=""); p.add_argument("--source", choices=APPROVAL_SOURCES, default="cli")
     p = sub.add_parser("advance"); p.add_argument("slug"); p.add_argument("to")
     p = sub.add_parser("reset-to"); p.add_argument("slug"); p.add_argument("to")
     p = sub.add_parser("link"); p.add_argument("slug"); p.add_argument("url")
