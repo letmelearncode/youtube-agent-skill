@@ -34,7 +34,10 @@ def cli(*args, project, timeout=300):
 @pytest.fixture
 def project(tmp_path):
     p = tmp_path / "film"
-    shutil.copytree(TEMPLATE, p, ignore=shutil.ignore_patterns("out", "sfx_cues.json", "__pycache__"))
+    shutil.copytree(TEMPLATE, p, ignore=shutil.ignore_patterns("out", "sfx_cues.json", "__pycache__", "fonts",
+                                                             "build.json"))
+    r = cli("prepare", project=p)
+    assert r.returncode == 0, r.stdout + r.stderr
     return p
 
 
@@ -114,10 +117,17 @@ def test_a_missing_glyph_fails_loudly(project):
 
 def test_a_font_that_is_not_installed_is_an_error(project):
     scene = (project / "scene.py").read_text()
-    (project / "scene.py").write_text(scene.replace("system:Helvetica Neue:bold\")\n    film.fonts.bind(\"label\"",
-                                                    "system:No Such Font Sans\")\n    film.fonts.bind(\"label\""))
+    (project / "scene.py").write_text(scene.replace("    film = Film(doc, bg=BG)\n",
+                                                    "    film = Film(doc, bg=BG)\n"
+                                                    "    film.fonts.bind(\"display\", \"system:No Such Font Sans\")\n"))
     r = cli("probe", "--times", "5.5", "--size", "320x180", project=project)
     assert r.returncode == 2 and "No Such Font Sans" in r.stdout
+
+
+def test_a_role_without_a_font_file_is_an_error(project):
+    (project / "fonts" / "display.ttf").unlink()
+    r = cli("probe", "--times", "5.5", "--size", "320x180", project=project)
+    assert r.returncode == 2 and "no font for role 'display'" in r.stdout
 
 
 def test_cues_use_the_plugin_format(project):

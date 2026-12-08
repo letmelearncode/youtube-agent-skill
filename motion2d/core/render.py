@@ -53,7 +53,7 @@ class Renderer:
         return self._tmp
 
     def _draw_world(self, c: skia.Canvas, world, t: float, ctx) -> None:
-        c.clear(color4f(world.bg if world.bg is not None else self.film.bg))
+        c.clear(color4f(self.film.col(world.bg if world.bg is not None else self.film.bg)))
         c.save()
         c.concat(camera_matrix(world, t, self.W, self.H))
         world.render(c, t, ctx, self.clip)
@@ -66,7 +66,7 @@ class Renderer:
         if tr is None:
             live = film.live_worlds(t)
             if not live:
-                c.clear(color4f(film.bg))
+                c.clear(color4f(film.col(film.bg)))
             for w in live:
                 self._draw_world(c, w, t, ctx)
         else:
@@ -87,7 +87,7 @@ class Renderer:
             return
         if tr.kind == "push":
             dx = {"left": -1, "right": 1}.get(tr.dir, -1) * self.W
-            c.clear(color4f(self.film.bg))
+            c.clear(color4f(self.film.col(self.film.bg)))
             self._draw_world_offset(c, tr.a, t, ctx, dx * p)
             c.drawImage(img, -dx * (1 - p), 0)
             return
@@ -102,7 +102,7 @@ class Renderer:
         c.drawImage(img, 0, 0)
         c.restore()
         if tr.ring is not None and p < 1:
-            c.drawCircle(cx, cy, r, paint(tr.ring, 1.0, stroke=tr.ring_width * self.H / self.film.design[1]))
+            c.drawCircle(cx, cy, r, paint(self.film.col(tr.ring), 1.0, stroke=tr.ring_width * self.H / self.film.design[1]))
 
     def _draw_world_offset(self, c, world, t, ctx, dx):
         c.save()

@@ -1,0 +1,115 @@
+{
+ "total_duration": 61.1,
+ "lead_in": 0.3,
+ "tail_out": 1.2,
+ "segments": [
+  {
+   "id": 1,
+   "scene": "E01_title",
+   "caption": "Meet Kettle and Company, a made-up tea chain we will use to show how the numbers move.",
+   "vo": "Meet Kettle and Company, a made-up tea chain we will use to show how the numbers move.",
+   "start": 0.3,
+   "end": 5.3,
+   "duration": 5.0
+  },
+  {
+   "id": 2,
+   "scene": "E01_title",
+   "caption": "It started as one stall at a railway station in 2012.",
+   "vo": "It started as one stall at a railway station in twenty twelve.",
+   "start": 5.65,
+   "end": 9.65,
+   "duration": 4.0
+  },
+  {
+   "id": 3,
+   "scene": "E02_flow",
+   "caption": "Every cup travels from the farm, to the factory, to the shop, and then to you.",
+   "vo": "Every cup travels from the farm, to the factory, to the shop, and then to you.",
+   "start": 10.55,
+   "end": 15.75,
+   "duration": 5.2
+  },
+  {
+   "id": 4,
+   "scene": "E02_flow",
+   "caption": "Each step adds cost, and the shop keeps ₹18 on every cup.",
+   "vo": "Each step adds cost, and the shop keeps eighteen rupees on every cup.",
+   "start": 16.1,
+   "end": 20.9,
+   "duration": 4.8
+  },
+  {
+   "id": 5,
+   "scene": "E03_growth",
+   "caption": "Sales grew every single year, from ₹1,200 crore to ₹4,200 crore.",
+   "vo": "Sales grew every single year, from twelve hundred crore to four thousand two hundred crore.",
+   "start": 21.8,
+   "end": 27.0,
+   "duration": 5.2
+  },
+  {
+   "id": 6,
+   "scene": "E03_growth",
+   "caption": "And margins grew even faster than sales.",
+   "vo": "And margins grew even faster than sales.",
+   "start": 27.35,
+   "end": 30.95,
+   "duration": 3.6
+  },
+  {
+   "id": 7,
+   "scene": "E04_share",
+   "caption": "Today, its own stores bring in just over half of the money.",
+   "vo": "Today, its own stores bring in just over half of the money.",
+   "start": 31.85,
+   "end": 36.25,
+   "duration": 4.4
+  },
+  {
+   "id": 8,
+   "scene": "E04_share",
+   "caption": "Online orders and exports make up the rest.",
+   "vo": "Online orders and exports make up the rest.",
+   "start": 36.6,
+   "end": 40.2,
+   "duration": 3.6
+  },
+  {
+   "id": 9,
+   "scene": "E05_map",
+   "caption": "Now it is opening stores across Southeast Asia.",
+   "vo": "Now it is opening stores across Southeast Asia.",
+   "start": 41.1,
+   "end": 44.9,
+   "duration": 3.8
+  },
+  {
+   "id": 10,
+   "scene": "E05_map",
+   "caption": "Bangkok first, then Kuala Lumpur, a year later.",
+   "vo": "Bangkok first, then Kuala Lumpur, a year later.",
+   "start": 45.25,
+   "end": 49.45,
+   "duration": 4.2
+  },
+  {
+   "id": 11,
+   "scene": "E06_finish",
+   "caption": "37 in every 100 customers now come back each week.",
+   "vo": "Thirty seven in every hundred customers now come back each week.",
+   "start": 50.35,
+   "end": 55.15,
+   "duration": 4.8
+  },
+  {
+   "id": 12,
+   "scene": "E06_finish",
+   "caption": "That is how one tea stall became a company worth knowing.",
+   "vo": "That is how one tea stall became a company worth knowing.",
+   "start": 55.5,
+   "end": 59.9,
+   "duration": 4.4
+  }
+ ]
+}

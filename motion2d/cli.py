@@ -1,11 +1,13 @@
 """motion2d command line: what the style pack's engine adapter runs (spec §5).
 
+    python -m motion2d.cli prepare --project film                                 # pack fonts into fonts/, build.json
     python -m motion2d.cli probe  --project film --times 1,4.5,9 [--size 1280x720]
     python -m motion2d.cli strip  --project film --t0 4.6 --t1 5.6 --n 12 [--size 1280x720]
     python -m motion2d.cli render --project film --out out/raw.mp4 [--size 2560x1440] [--t0 --t1] [--audio a.m4a] [--workers N]
     python -m motion2d.cli items  --project film --t 4.2 [--size 1080x1920]      # JSON on stdout
     python -m motion2d.cli texts  --project film [--check]                        # every string the film draws
     python -m motion2d.cli cues   --project film                                  # writes sfx_cues.json
+    python -m motion2d.cli figures --project film [--check]                     # numbers on screen and sources
     python -m motion2d.cli lint   --project film
     python -m motion2d.cli bench  --project film [--size 2560x1440] [--every 10]
     python -m motion2d.cli selfcheck --project film [--size 640x360]              # bounds and frame order
@@ -113,6 +115,18 @@ def cmd_cues(a, film):
     return 0
 
 
+def cmd_figures(a, film):
+    """Every number on screen and its source; with --check, exit 1 when one has none."""
+    figs = film.figures()
+    print(json.dumps(figs, ensure_ascii=False, indent=1))
+    missing = [f for f in figs if not f.get("source")]
+    if a.check and missing:
+        for f in missing:
+            print(f"FAIL {f['text']!r} ({f['id'] or f['kind']} at {f['t']}s) has no source")
+        return 1
+    return 0
+
+
 def cmd_lint(a, film):
     probs = film.lint()
     for p in probs:
@@ -161,8 +175,14 @@ def cmd_render(a, film_unused):
     return 0
 
 
-COMMANDS = {"probe": cmd_probe, "strip": cmd_strip, "render": cmd_render, "items": cmd_items,
-            "texts": cmd_texts, "cues": cmd_cues, "lint": cmd_lint, "bench": cmd_bench,
+def cmd_prepare(a, film_unused):
+    from motion2d.prepare import prepare
+    report = prepare(a.project, a.size, a.scene)
+    return 1 if report["problems"] else 0
+
+
+COMMANDS = {"prepare": cmd_prepare, "probe": cmd_probe, "strip": cmd_strip, "render": cmd_render, "items": cmd_items,
+            "texts": cmd_texts, "cues": cmd_cues, "figures": cmd_figures, "lint": cmd_lint, "bench": cmd_bench,
             "selfcheck": cmd_selfcheck}
 
 
@@ -199,10 +219,13 @@ def main(argv=None) -> int:
     from motion2d.core.loader import SceneError, build
     from motion2d.core.text import FontError, MissingGlyph
     from motion2d.core.timing import TimingError
+    from motion2d.lib.charts import ChartError
+    from motion2d.lib.maps import MapError
+    from motion2d.lib.photo import PhotoError
     try:
-        film = None if a.command == "render" else build(a.project, a.size, a.scene)
+        film = None if a.command in ("render", "prepare") else build(a.project, a.size, a.scene)
         return COMMANDS[a.command](a, film)
-    except (SceneError, TimingError, FontError) as e:
+    except (SceneError, TimingError, FontError, MapError, PhotoError, ChartError) as e:
         print(e)
         return 2
     except MissingGlyph as e:

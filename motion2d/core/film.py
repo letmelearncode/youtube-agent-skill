@@ -61,8 +61,11 @@ class Transition:
 
 
 class Film:
-    def __init__(self, doc, fps: int = 30, bg=(243, 233, 214), duration: float | None = None):
+    def __init__(self, doc, fps: int = 30, bg=None, duration: float | None = None, theme="ledger"):
+        from motion2d.lib.theme import Theme
         self.doc = doc
+        self.theme = theme if isinstance(theme, Theme) else Theme(theme)
+        bg = "bg" if bg is None else bg
         self.fps = fps
         self.layout = doc.layout
         self.design = DESIGN[self.layout]
@@ -93,6 +96,10 @@ class Film:
     def cue(self, t: float, kind: str, gain: float = 0.5, **kw) -> None:
         self.sfx.append({"type": kind, "t": round(float(t), 3), "gain": gain, **kw})
 
+    def col(self, c):
+        from motion2d.core.node import resolve
+        return resolve(c, self)
+
     # -- time
     def active_transition(self, t: float) -> Transition | None:
         for tr in self.transitions:
@@ -115,7 +122,7 @@ class Film:
 
     # -- reports
     def ctx(self, width: int, height: int, strings=None) -> Ctx:
-        return Ctx(self.fonts, width, height, self.layout, self.fps, strings)
+        return Ctx(self.fonts, width, height, self.layout, self.fps, strings, self.theme)
 
     def all_nodes(self):
         for w in self.worlds:
@@ -136,6 +143,14 @@ class Film:
             if tr.cue and not near(tr.cue, tr.t):
                 cues.append({"type": tr.cue, "t": round(max(0.0, tr.t - 0.1), 3), "gain": 0.45})
         return sorted(cues, key=lambda c: c["t"])
+
+    def figures(self) -> list[dict]:
+        """Every sourced number on screen, with the node id and when it first shows."""
+        out = []
+        for n in self.all_nodes():
+            for f in n.figures():
+                out.append({"id": n.id, "kind": n.kind, "t": round(max(0.0, life(n)[0]), 3), **f})
+        return sorted(out, key=lambda f: f["t"])
 
     def cue_doc(self) -> dict:
         """sfx_cues.json in the cinematic plugin's format, so its build_sfx.py runs unchanged."""

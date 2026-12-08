@@ -5,9 +5,10 @@ popping coins, a bar chart with counting labels and a number card, every beat ti
 audio/timing.json with doc.L (line start) and doc.W (a spoken word).
 
 The founder, factory, coins and chart are drawn here with plain skia calls: the phase-2 and phase-3
-libraries (motion2d.lib, motion2d.chars) replace them with library items. Until the pack's fonts
-exist (phase 2), the text roles are bound to a system font that has the rupee sign.
+libraries (motion2d.lib, motion2d.chars) replace them with library items. The text roles use
+the pack's fonts, which prepare copies into fonts/.
 
+    python -m motion2d.cli prepare --project templates/motion2d
     python -m motion2d.cli probe --project templates/motion2d --times 1,2.6,4.2,5.1,7,9.5
 """
 import math
@@ -216,8 +217,6 @@ class SpikeBars(Node):
 # ---------------------------------------------------------------- the film
 def build_film(doc):
     film = Film(doc, bg=BG)
-    film.fonts.bind("display", "system:Helvetica Neue:bold")
-    film.fonts.bind("label", "system:Helvetica Neue:bold")
 
     # world one: the founder and his mill
     a = film.world("mill", bg=SKY)

@@ -35,6 +35,16 @@ def rgba(c) -> tuple[int, int, int, int]:
     return (int(c[0]), int(c[1]), int(c[2]), int(c[3]))
 
 
+def resolve(c, ctx=None):
+    """A colour, resolving a theme role name ("primary", "accent_dark", ...) through ctx.theme."""
+    if isinstance(c, str) and not c.startswith("#"):
+        theme = getattr(ctx, "theme", None)
+        if theme is None:
+            raise ValueError(f"colour role {c!r} needs a film theme")
+        return theme[c]
+    return c
+
+
 def color4f(c, a: float = 1.0) -> skia.Color4f:
     r, g, b, al = rgba(c)
     return skia.Color4f(r / 255, g / 255, b / 255, al / 255 * a)
@@ -151,9 +161,16 @@ class Anim:
 class Ctx:
     """What a node needs while drawing or measuring: fonts, layout, frame size, fps."""
 
-    def __init__(self, fonts, width: int, height: int, layout: str, fps: float, strings=None):
+    def __init__(self, fonts, width: int, height: int, layout: str, fps: float, strings=None, theme=None):
         self.fonts, self.width, self.height, self.layout, self.fps = fonts, width, height, layout, fps
         self.strings = strings          # a list to collect (role, text) into, or None
+        self.theme = theme
+
+    def col(self, c):
+        return resolve(c, self)
+
+    def paint(self, c, a: float = 1.0, **kw) -> skia.Paint:
+        return paint(resolve(c, self), a, **kw)
 
 
 class Node:
@@ -295,6 +312,11 @@ class Node:
         """(role, text) this node draws at t; text nodes override."""
         return []
 
+    def figures(self) -> list[dict]:
+        """Sourced on-screen numbers this node shows: [{"text", "value", "label", "source"}]. Charts
+        and stats override; pipeline.sources checks each one has a source (spec §4.6)."""
+        return []
+
     def own_cues(self) -> list[dict]:
         out = []
         for a in self.enters + self.exits:
@@ -351,7 +373,7 @@ class Rect(Node):
     def draw_self(self, c, t, ctx):
         l, tt, r, b = self.bounds(t, ctx)
         rad = min(value_at(self.radius, t), (r - l) / 2, (b - tt) / 2)
-        c.drawRoundRect(skia.Rect.MakeLTRB(l, tt, r, b), rad, rad, paint(value_at(self.fill, t)))
+        c.drawRoundRect(skia.Rect.MakeLTRB(l, tt, r, b), rad, rad, ctx.paint(value_at(self.fill, t)))
 
 
 class Circle(Node):
@@ -366,7 +388,7 @@ class Circle(Node):
         return (-r, -r, r, r)
 
     def draw_self(self, c, t, ctx):
-        c.drawCircle(0, 0, value_at(self.r, t), paint(value_at(self.fill, t)))
+        c.drawCircle(0, 0, value_at(self.r, t), ctx.paint(value_at(self.fill, t)))
 
 
 class Text(Node):
@@ -376,8 +398,8 @@ class Text(Node):
 
     kind = "text"
 
-    def __init__(self, text, x, y, size, *, font: str = "display", fill=(38, 41, 54), align="center",
-                 reveal=1.0, track: float = 0.0, **kw):
+    def __init__(self, text, x, y, size, *, font: str = "display", fill="ink", align="center",
+                 reveal=1.0, track: float = 0.0, fit: float | None = None, fit_ref: str | None = None, **kw):
         kw.setdefault("role", "text")
         super().__init__(x, y, **kw)
         if align not in ("left", "center", "right"):
@@ -386,6 +408,16 @@ class Text(Node):
             raise ValueError("Text size is a number; animate the node's scale instead")
         self.text, self.size, self.font, self.fill, self.align = text, float(size), font, fill, align
         self.reveal, self.track = reveal, track
+        # fit: the widest the text may be; it shrinks to fit. fit_ref: the string to measure instead
+        # (a counter's final value), so a counting number keeps one size the whole count.
+        self.fit, self.fit_ref = fit, fit_ref
+
+    def _size(self, s: str, ctx: Ctx) -> float:
+        if not self.fit:
+            return self.size
+        ref = self.fit_ref if self.fit_ref is not None else s
+        w = ctx.fonts.font(self.font, self.size).measureText(ref) + self.track * max(0, len(ref) - 1)
+        return self.size if w <= self.fit else self.size * self.fit / w
 
     def string(self, t: float) -> str:
         return str(value_at(self.text, t))
@@ -396,7 +428,7 @@ class Text(Node):
         return s if k >= 1 else s[: int(len(s) * k)]
 
     def _metrics(self, s: str, ctx: Ctx):
-        f = ctx.fonts.font(self.font, self.size)
+        f = ctx.fonts.font(self.font, self._size(s, ctx))
         w = f.measureText(s) + self.track * max(0, len(s) - 1)
         m = f.getMetrics()
         return f, w, m.fAscent, m.fDescent
@@ -410,7 +442,7 @@ class Text(Node):
             return None
         f, w, asc, desc = self._metrics(s, ctx)
         x0 = self._x0(w)
-        pad = self.size * 0.08     # glyph overhang (italics, round letters)
+        pad = f.getSize() * 0.08     # glyph overhang (italics, round letters)
         return (x0 - pad, asc - pad, x0 + w + pad, desc + pad)
 
     def draw_self(self, c, t, ctx):
@@ -423,7 +455,7 @@ class Text(Node):
             return
         f, w_full, _, _ = self._metrics(full, ctx)
         x = self._x0(w_full)
-        p = paint(value_at(self.fill, t))
+        p = ctx.paint(value_at(self.fill, t))
         if not self.track:
             c.drawString(s, x, 0, f, p)
             return
