@@ -125,6 +125,11 @@ $PY -m pipeline.profile list                # every pack and its status
   rate) is shown by `episode status`. Show it to the owner at every gate.
 - The profile is fixed once the episode leaves `proposed`. To change it: `reset-to proposed` (which
   clears every gate), then `episode profile <slug> --language ...`.
+- Styles: `documentary` (the cinematic-film plugin, stable) and `motion2d` (flat 2D motion graphics
+  drawn in code, experimental; read `motion2d/README.md` before writing its scene). Every render,
+  probe, Short and thumbnail goes through the style's engine, so the commands are the same for both.
+  `filmcheck frames`, `idle` and `safe` read the engine's `items_at` and work for any style; run
+  `idle` and `safe` on every motion2d episode before Gate 2.
 
 ## What went wrong once, and what now catches it
 

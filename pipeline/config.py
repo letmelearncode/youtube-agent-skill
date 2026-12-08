@@ -39,6 +39,7 @@ class Config:
     channel_credit_line: str
     render_timeout_minutes: float = DEFAULT_RENDER_TIMEOUT_MINUTES
     step_timeout_minutes: float = DEFAULT_STEP_TIMEOUT_MINUTES
+    motion2d_python: Path | None = None    # the motion2d style's interpreter; None means cinematic_python
 
 
 def _minutes(data: dict, key: str, default: float) -> float:
@@ -71,4 +72,5 @@ def load_config(path: Path | None = None) -> Config:
         render_timeout_minutes=_minutes(data, "render_timeout_minutes",
                                         DEFAULT_RENDER_TIMEOUT_MINUTES),
         step_timeout_minutes=_minutes(data, "step_timeout_minutes", DEFAULT_STEP_TIMEOUT_MINUTES),
+        motion2d_python=Path(data["motion2d_python"]).expanduser() if "motion2d_python" in data else None,
     )
