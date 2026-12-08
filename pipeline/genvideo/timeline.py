@@ -18,6 +18,7 @@ from pipeline.genvideo import lines
 
 CUT_UNSETTLED = 0.2          # seconds either side of a cut that count as moving
 CAPTION_WORDS = 6
+CAPTION_CHARS = 28
 CARD_DELAY = 0.2
 
 LAYOUT = {
@@ -64,16 +65,24 @@ def beat_at(bs: list[dict], t: float) -> dict | None:
 
 
 def phrases(timing: dict, words: int = CAPTION_WORDS) -> list[dict]:
-    """Caption phrases of at most `words` words, timed by their share of the line's letters."""
+    """Caption phrases of at most `words` words (and about CAPTION_CHARS letters), timed by their share of the line's letters."""
     out = []
     for s in sorted(timing["segments"], key=lambda s: float(s["start"])):
         text = (s.get("caption") or s.get("vo") or "").split()
         if not text:
             continue
-        chunks = [text[i:i + words] for i in range(0, len(text), words)]
-        if len(chunks) > 1 and len(chunks[-1]) <= 2:            # no orphan of one or two words
-            tail = chunks.pop()
-            chunks[-1] = chunks[-1] + tail
+        # as few phrases as keep each within `words` words and CAPTION_CHARS letters, the words spread
+        # evenly: no orphan of one or two words, and no long phrase the caption box has to shrink
+        n = max(-(-len(text) // words), -(-len(" ".join(text)) // CAPTION_CHARS))
+        n = min(n, len(text))
+        starts = [sum(len(w) + 1 for w in text[:k]) for k in range(len(text) + 1)]
+        cuts = [0]
+        for i in range(1, n):       # cut at the word start nearest each even share of the letters
+            goal = i * starts[-1] / n
+            k = min(range(cuts[-1] + 1, len(text) - (n - i) + 1), key=lambda k: abs(starts[k] - goal))
+            cuts.append(k)
+        cuts.append(len(text))
+        chunks = [text[a:b] for a, b in zip(cuts, cuts[1:])]
         letters = [len(re.sub(r"\W", "", " ".join(c))) or 1 for c in chunks]
         t, span = float(s["start"]), float(s["end"]) - float(s["start"])
         for c, n in zip(chunks, letters):

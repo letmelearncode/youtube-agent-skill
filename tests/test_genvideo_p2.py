@@ -80,8 +80,9 @@ def test_timeline_beats_phrases_and_items_at():
     assert bs[2]["t0"] == 4.85 and bs[2]["t1"] == 7.25
 
     caps = TL.phrases(timing)
-    # 8 words at CAPTION_WORDS=6 merges the 2-word tail rather than leaving an orphan
-    assert caps[0]["text"] == "One two three four five six seven eight."
+    # 8 words at CAPTION_WORDS=6 split evenly (4 + 4) rather than leaving an orphan or one long phrase
+    assert [c["text"] for c in caps[:2]] == ["One two three four", "five six seven eight."]
+    assert caps[0]["t1"] == caps[1]["t0"] and caps[1]["line"] == 1
 
     m_cut = TL.items_at(bs, caps, 2.9, (1080, 1920))
     assert m_cut["settled"] is False
@@ -191,7 +192,7 @@ def test_assemble_glyph_check_fit_plan_and_180x320_smoke(tmp_path):
     assemble.render(film, raw, (180, 320))
     assemble.captions(film, final, video=raw, audio=film / "audio" / "mix.m4a")
     assemble.captions(film, srt, srt_only=True)
-    assert final.is_file() and "eighteen thousand crore" in srt.read_text()
+    assert final.is_file() and "It cost eighteen\nthousand crore." in "\n".join(l for l in srt.read_text().splitlines() if l and not l[0].isdigit())
 
 
 def test_config_caps_and_filmcheck_caption_role(cfg, tmp_path):

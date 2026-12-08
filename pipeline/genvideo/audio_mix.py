@@ -5,8 +5,8 @@ each cue name in SFX below is an ffmpeg source graph, rendered once into film/au
 A line's `sfx_cue` ({"cue", "at": start | mid | end | word:<w> | seconds into the line,
 "gain_db"}) is resolved against timing.json into film/sfx_cues.json (the plugin's format:
 {duration, cues: [{type, t, gain}]}). The bed (script `audio_bed.bed_id`) is high-passed at 40 Hz
-and ducked under the voice by a sidechain compressor keyed on the narration. The sum is normalised
-in two passes to I=-13 LUFS, TP=-1 dBTP, LRA=7 (genvideo's target; documentary and motion2d keep
+and ducked under the voice by a sidechain compressor keyed on the narration. The sum is brought
+to I=-13 LUFS under TP=-1 dBTP by gain and a limiter in measured passes, LRA=7 (genvideo's target; documentary and motion2d keep
 -14). A re-run with the same script, timing and cues keeps the mix it made (audio/mix.json).
 """
 from __future__ import annotations
@@ -105,6 +105,36 @@ def _loudnorm_measure(path: Path, run=subprocess.run) -> dict:
     return json.loads(m.group(0))
 
 
+# the limiter runs at 4x the rate, so its sample peaks track true peaks (the first Short's SFX had
+# 2 dB of inter-sample overshoot over a 0 dBFS sample peak); half a dB of margin covers the AAC encode
+LIMIT_DB = TRUE_PEAK - 0.5
+
+
+def _gain_chain(gain_db: float) -> str:
+    return (f"volume={gain_db:.2f}dB,aresample={RATE * 4},alimiter=limit={10 ** (LIMIT_DB / 20):.4f}:"
+            f"attack=5:release=60:level=false,aresample={RATE}")
+
+
+def _normalise(raw: Path, out: Path, run=subprocess.run) -> None:
+    """raw -> out at TARGET_LUFS with peaks under TRUE_PEAK.
+
+    loudnorm's linear mode cannot raise a mix whose peaks are already near 0 dBFS, so it fell short
+    (-14 LUFS, -0.2 dBTP on the first Short). Here a gain plus a limiter does the lifting; the
+    limiter takes a little loudness back, so up to four measured passes correct the gain until it is within 0.2 LU.
+    """
+    tmp = raw.with_name(raw.stem + "_lim.wav")
+    gain = TARGET_LUFS - float(_loudnorm_measure(raw, run)["input_i"])
+    for _ in range(4):
+        _run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af", _gain_chain(gain), str(tmp)], run)
+        miss = TARGET_LUFS - float(_loudnorm_measure(tmp, run)["input_i"])
+        if abs(miss) <= 0.2:
+            break
+        gain += miss
+    _run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af", _gain_chain(gain), "-c:a", "aac",
+          "-b:a", "256k", str(out)], run)
+    tmp.unlink(missing_ok=True)
+
+
 def mix(project: Path, script: dict, timing: dict, run=subprocess.run) -> Path:
     project = Path(project)
     audio = project / "audio"
@@ -145,12 +175,7 @@ def mix(project: Path, script: dict, timing: dict, run=subprocess.run) -> Path:
     raw = audio / "mix_raw.wav"
     _run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(parts), "-map", "[sum]",
           "-ar", str(RATE), str(raw)], run)
-    m = _loudnorm_measure(raw, run)
-    ln = (f"loudnorm=I={TARGET_LUFS}:TP={TRUE_PEAK}:LRA={LRA}:measured_I={m['input_i']}:"
-          f"measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:"
-          f"offset={m['target_offset']}:linear=true")
-    _run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af", ln + f",aresample={RATE}", "-c:a", "aac",
-          "-b:a", "256k", str(out)], run)
+    _normalise(raw, out, run)
     raw.unlink(missing_ok=True)
     stamp.write_text(json.dumps({"key": key, "target_lufs": TARGET_LUFS, "true_peak": TRUE_PEAK}) + "\n")
     return out
