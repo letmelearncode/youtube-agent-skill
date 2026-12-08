@@ -653,7 +653,7 @@ runs only in an attended step, within the stated amount.
    (`youtube_category_id = "27"`, shared OAuth token and `api_audited` setting).
 4. **7-method vs 8-method engine interface (`cues`): decided:** Keep the strict **7-method**
    `profiles-spec` §4.3 interface and fold SFX cue extraction and audio mixing idempotently into
-   `prepare(project)`. **This also answers motion2d spec §13 Q1:** if the owner confirms it here,
+   `prepare(project)`. **This also answers motion2d spec §13 Q1:**
    motion2d phase 4 folds its `cues` step into `prepare` as well, so the two packs agree.
 5. **Loudness target: decided:** **`-13.0 LUFS` / `-1.0 dBTP`** for `genvideo` Shorts, while
    keeping **`-14.0 LUFS`** unchanged for `documentary` and `motion2d`.
@@ -662,6 +662,6 @@ runs only in an attended step, within the stated amount.
    Gates 1, 2 and 3 (and of the keyframe contact sheet before animation).
 7. **Disclosure for TTS-only documentaries: decided:** mark any episode with `voice =
    "gemini_tts"` as `containsSyntheticMedia = True` (§9 item 4). This changes documentary output,
-   so it needs the owner's yes.
+   and the owner has confirmed it.
 8. **Bake-off spend: decided:** approved, up to $20, at the start of phase 3 for the provider
    bake-off (§10).
