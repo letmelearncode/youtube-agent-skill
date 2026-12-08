@@ -18,7 +18,13 @@ from motion2d.core.camera import DESIGN, Camera
 from motion2d.core.node import Ctx, Group, Node
 from motion2d.core.text import Fonts
 
-TRANSITIONS = {"cut": None, "iris": "whoosh", "push": "whoosh", "fade": None}
+# name -> its sound cue (spec §4.5). morph is not here: it is a node (motion2d.fx.morph.Morph) inside
+# one world, a shape becoming another, not a change of world.
+TRANSITIONS = {"cut": None, "iris": "whoosh", "push": "whoosh", "fade": None, "whip": "whoosh",
+               "zoom_through": "whoosh", "paper": "slide"}
+REFRAME_FILL = 0.86          # spec §6 item 2: the hero's bounds fill 86% of the portrait width
+PORTRAIT_ZOOM = (0.7, 1.9)   # spec §6 item 1: a reframed shot zooms to about 1.6-1.9
+SETTLE_S = 0.3               # spec §6 item 2: a Short starts on a camera settled this long
 
 
 def life(node) -> tuple[float, float]:
@@ -39,21 +45,44 @@ class World(Group):
         self.name = name
         self.camera = Camera(layout)
         self.bg = bg
+        self.adapt = "custom"          # how the world meets portrait: stack | reframe | custom (spec §6)
+        self.reframe_fill = REFRAME_FILL
 
     def shot(self, *a, **kw) -> "World":
         self.camera.shot(*a, **kw)
         return self
 
+    def reframe(self, fill: float = REFRAME_FILL) -> "World":
+        """In portrait, keep the world and re-aim each camera key at the heroes live at that key, zoomed
+        so their bounds fill `fill` of the frame's width (spec §6 items 1-2). Landscape is untouched.
+        A key with no hero live stays as written. For a hand-made portrait camera, write the keys in an
+        `if doc.portrait:` branch instead (adapt "custom")."""
+        if not 0.2 <= fill <= 1.0:
+            raise ValueError(f"reframe fill is 0.2-1.0, got {fill}")
+        self.adapt, self.reframe_fill = "reframe", float(fill)
+        return self
+
+    def stack(self) -> "World":
+        """Mark the world as laid out by the library's Row/Column/Grid helpers, which stack by layout."""
+        self.adapt = "stack"
+        return self
+
 
 class Transition:
     def __init__(self, t: float, dur: float, kind: str, a: World, b: World, at=(0.5, 0.5),
-                 ring=None, ring_width: float = 10.0, dir: str = "left", cue: str | None | bool = True):
+                 ring=None, ring_width: float = 10.0, dir: str = "left", cue: str | None | bool = True,
+                 sheet="primary", edge="accent", blur: int = 6):
         if kind not in TRANSITIONS:
             raise ValueError(f"unknown transition {kind!r}; one of {', '.join(TRANSITIONS)}")
         if dur < 0 or (kind != "cut" and dur == 0):
             raise ValueError(f"transition {kind!r} needs a positive duration")
         self.t, self.dur, self.kind, self.a, self.b = float(t), float(dur), kind, a, b
+        if dir not in ("left", "right", "up", "down"):
+            raise ValueError(f"transition dir is left, right, up or down, got {dir!r}")
+        if not 4 <= blur <= 8:
+            raise ValueError(f"whip blur is 4-8 sub-frames (spec §4.5), got {blur}")
         self.at, self.ring, self.ring_width, self.dir = at, ring, ring_width, dir
+        self.sheet, self.edge, self.blur = sheet, edge, int(blur)
         self.cue = TRANSITIONS[kind] if cue is True else (cue or None)
 
     def active(self, t: float) -> bool:
@@ -92,6 +121,53 @@ class Film:
         b.t_in = tr.t
         self.transitions.append(tr)
         return tr
+
+    def finish(self) -> "Film":
+        """Called by the loader after build_film: applies portrait reframing (spec §6 item 2). It
+        changes nothing in landscape, so the landscape film is the one the author wrote."""
+        if self.layout == "portrait":
+            for w in self.worlds:
+                if w.adapt == "reframe":
+                    self._reframe(w)
+        return self
+
+    def _reframe(self, w: World) -> None:
+        from motion2d.core.node import map_rect, union
+        import skia
+        ctx = self.ctx(int(self.design[0]), int(self.design[1]))
+        keys = []
+        for t, (x, y, z, rot), ease in w.camera.keys:
+            if ease == "hold":
+                keys.append((t, (x, y, z, rot), ease))
+                continue
+            box = None
+            for node, m, _ in w.walk(t + 1e-3, skia.Matrix()):
+                if node.hero and node is not w:
+                    b = node.bounds(t + 1e-3, ctx)
+                    if b is not None:
+                        box = union(box, map_rect(m, b))
+            if box is None:
+                keys.append((t, (x, y, z, rot), ease))
+                continue
+            l, tp, r, b = box
+            width = max(1.0, r - l)
+            zoom = min(PORTRAIT_ZOOM[1], max(PORTRAIT_ZOOM[0], self.design[0] * w.reframe_fill / width))
+            keys.append((t, ((l + r) / 2, (tp + b) / 2, zoom, rot), ease))
+        w.camera.keys = keys
+        w.camera._track = None
+
+    def settle(self, t0: float, hold: float = SETTLE_S) -> None:
+        """Make every world's camera still over [t0 - hold, t0], so a Short cut at t0 opens on a settled
+        frame (spec §6 item 2). Used for a portrait span render only."""
+        for w in self.worlds:
+            cam = w.camera
+            if not cam.keys or t0 - hold <= 0:
+                continue
+            st = cam.state(t0)
+            keys = [k for k in cam.keys if not (t0 - hold - 1e-9 <= k[0] <= t0 + 1e-9)]
+            keys += [(t0 - hold, st, "in_out"), (t0, st, "hold")]
+            cam.keys = sorted(keys, key=lambda k: k[0])
+            cam._track = None
 
     def cue(self, t: float, kind: str, gain: float = 0.5, **kw) -> None:
         self.sfx.append({"type": kind, "t": round(float(t), 3), "gain": gain, **kw})
@@ -181,8 +257,12 @@ class Film:
 
     def lint(self) -> list[str]:
         out = []
+        for n in self.all_nodes():
+            if hasattr(n, "lint_problems"):          # the Shorts text kit's own rules (spec §6.1)
+                out += n.lint_problems(self)
         for w in self.worlds:
-            out += [f"world {w.name}: {m}" for m in w.camera.lint(self.duration)]
+            zr = PORTRAIT_ZOOM if self.layout == "portrait" else (0.7, 1.6)
+            out += [f"world {w.name}: {m}" for m in w.camera.lint(self.duration, zoom_range=zr)]
         n = self.n_frames()
         step = max(1, self.fps // 2)
         reported = set()
