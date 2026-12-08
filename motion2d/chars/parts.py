@@ -343,7 +343,7 @@ def _draw_hair_front(c: skia.Canvas, spec, props, pal: dict) -> None:
     w, h = props.head_w, props.head_h
     hc = pal["hair"]
     style = spec.hair_style
-    if style == "bald":
+    if style == "bald" or spec.headwear == "turban":
         return
 
     cap = skia.Path()
@@ -375,26 +375,31 @@ def _draw_facial_hair(c: skia.Canvas, spec, props, pal: dict) -> None:
     w, h = props.head_w, props.head_h
     fcx = w * 0.10
     hc = pal["hair"]
-    if fh in ("moustache", "beard", "goatee"):
-        # Trim moustache above mouth
-        my = -h * 0.26
-        m = skia.Path()
-        m.moveTo(fcx - w * 0.16, my + h * 0.02)
-        m.quadTo(fcx, my - h * 0.05, fcx + w * 0.18, my + h * 0.02)
-        m.quadTo(fcx, my + h * 0.01, fcx - w * 0.16, my + h * 0.02)
-        m.close()
-        c.drawPath(m, paint(hc))
     if fh == "beard":
+        # Full tailored jawline beard connecting sideburns seamlessly under chin, with clean lip cutout.
         bd = skia.Path()
-        bd.moveTo(-w * 0.34, -h * 0.32)
-        bd.cubicTo(-w * 0.38, -h * 0.02, w * 0.38, h * 0.04, w * 0.44, -h * 0.26)
-        bd.cubicTo(w * 0.28, -h * 0.12, -w * 0.18, -h * 0.14, -w * 0.34, -h * 0.32)
+        bd.moveTo(-w * 0.42, -h * 0.46)
+        bd.cubicTo(-w * 0.48, -h * 0.12, -w * 0.24, h * 0.04, 0.0, h * 0.04)
+        bd.cubicTo(w * 0.28, h * 0.03, w * 0.46, -h * 0.14, w * 0.43, -h * 0.44)
+        bd.cubicTo(w * 0.34, -h * 0.31, fcx + w * 0.16, -h * 0.27, fcx, -h * 0.275)
+        bd.cubicTo(fcx - w * 0.18, -h * 0.27, -w * 0.32, -h * 0.33, -w * 0.42, -h * 0.46)
         bd.close()
         c.drawPath(bd, paint(hc))
+        # Clean skin opening around mouth so expressions and talk-flap always read sharply.
+        c.drawOval(R(fcx - w * 0.12, -h * 0.245, fcx + w * 0.15, -h * 0.145), paint(pal["skin"]))
     elif fh == "goatee":
         c.drawRoundRect(R(fcx - w * 0.10, -h * 0.17, fcx + w * 0.12, -h * 0.03), 6 * props.scale, 6 * props.scale, paint(hc))
     elif fh == "stubble":
         c.drawOval(R(-w * 0.28, -h * 0.26, w * 0.38, -h * 0.02), paint(pal["hair_d"], 0.24))
+
+    if fh in ("moustache", "beard", "goatee"):
+        my = -h * 0.26
+        m = skia.Path()
+        m.moveTo(fcx - w * 0.17, my + h * 0.022)
+        m.quadTo(fcx, my - h * 0.048, fcx + w * 0.18, my + h * 0.022)
+        m.quadTo(fcx, my + h * 0.008, fcx - w * 0.17, my + h * 0.022)
+        m.close()
+        c.drawPath(m, paint(hc))
 
 
 def _draw_glasses(c: skia.Canvas, spec, props, pal: dict) -> None:
@@ -438,8 +443,34 @@ def _draw_headwear(c: skia.Canvas, spec, props, pal: dict) -> None:
         c.drawArc(R(-w * 0.48, -h * 1.12, w * 0.48, -h * 0.62), 180, 180, True, paint(pal["acc"]))
         c.drawRoundRect(R(-w * 0.10, -h * 0.88, w * 0.68, -h * 0.78), 6 * props.scale, 6 * props.scale, paint(pal["acc_d"]))
     elif hw == "turban":
-        c.drawRoundRect(R(-w * 0.52, -h * 1.14, w * 0.52, -h * 0.68), w * 0.24, w * 0.24, paint(pal["acc"]))
-        c.drawArc(R(-w * 0.48, -h * 1.12, w * 0.48, -h * 0.70), 205, 130, False, paint(pal["acc_d"], stroke=8 * props.scale))
+        # Wrapped dastar hugging upper brow & temples with clean peaked crest and diagonal wrap folds.
+        fcx = w * 0.10
+        crown = skia.Path()
+        crown.moveTo(-w * 0.50, -h * 0.54)
+        crown.cubicTo(-w * 0.56, -h * 0.96, -w * 0.18, -h * 1.18, fcx - w * 0.04, -h * 1.16)
+        crown.cubicTo(w * 0.34, -h * 1.15, w * 0.50, -h * 0.88, w * 0.46, -h * 0.62)
+        crown.cubicTo(w * 0.34, -h * 0.66, fcx + w * 0.08, -h * 0.60, fcx + w * 0.02, -h * 0.61)
+        crown.cubicTo(-w * 0.16, -h * 0.62, -w * 0.36, -h * 0.60, -w * 0.50, -h * 0.54)
+        crown.close()
+        c.drawPath(crown, paint(pal["acc"]))
+        # Right-to-left overlapping cloth band & shadow fold
+        band1 = skia.Path()
+        band1.moveTo(-w * 0.49, -h * 0.58)
+        band1.quadTo(-w * 0.06, -h * 0.72, w * 0.42, -h * 0.96)
+        band1.lineTo(w * 0.46, -h * 0.86)
+        band1.quadTo(-w * 0.04, -h * 0.62, -w * 0.49, -h * 0.54)
+        band1.close()
+        c.drawPath(band1, paint(pal["acc_d"]))
+        # Counter-wrap diagonal layer meeting at front peak
+        band2 = skia.Path()
+        band2.moveTo(-w * 0.40, -h * 0.92)
+        band2.quadTo(fcx, -h * 0.74, w * 0.46, -h * 0.66)
+        band2.lineTo(w * 0.44, -h * 0.74)
+        band2.quadTo(fcx + w * 0.02, -h * 0.82, -w * 0.34, -h * 0.98)
+        band2.close()
+        c.drawPath(band2, paint(pal["acc_d"]))
+        # Small subtle brow center triangle fold
+        c.drawPath(_poly([(fcx - w * 0.06, -h * 0.61), (fcx + w * 0.08, -h * 0.61), (fcx + w * 0.02, -h * 0.68)]), paint(pal["paper"]))
     elif hw == "topi":
         topi = _poly([
             (-w * 0.42, -h * 0.84), (-w * 0.28, -h * 1.12),
@@ -486,11 +517,11 @@ def _draw_head(
     c.drawCircle(-w * 0.44, -h * 0.44, w * 0.11, paint(pal["skin"]))
     c.drawCircle(-w * 0.43, -h * 0.44, w * 0.055, paint(pal["skin_d"]))
 
+    _draw_facial_hair(c, spec, props, pal)
     draw_face(
         c, t, ctx, head_w=w, head_h=h, skin_rgb=pal["skin"], hair_rgb=pal["hair"],
         expression=expression, blink=blink, talk=talk, look_dx=look_dx, look_dy=look_dy,
     )
-    _draw_facial_hair(c, spec, props, pal)
     _draw_hair_front(c, spec, props, pal)
     _draw_glasses(c, spec, props, pal)
     _draw_headwear(c, spec, props, pal)

@@ -57,7 +57,7 @@ from motion2d.core.checks import bounds_problems
 from motion2d.core.film import Film
 from motion2d.core.timing import Doc
 
-names = ("jamsetji", "ananya", "harpreet", "meera", "kenji", "lin", "arthur", "zoya")
+names = ("jamshedji", "ananya", "harpreet", "meera", "kenji", "lin", "arthur", "zoya")
 doc = Doc({str(cast_film)!r})
 for pose_name in sorted(POSES):
     film = Film(doc, duration=1.0)

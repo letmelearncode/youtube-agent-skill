@@ -62,12 +62,15 @@ class CharacterSpec:
             raise ValueError(f"hair_color index {self.hair_color} must be in 0..4")
 
 
+_JAMSHEDJI = CharacterSpec(
+    name="Jamshedji", build="broad", height=1.02, skin=2, hair_style="short_crop", hair_color=4,
+    facial_hair="moustache", glasses="none", clothes="sherwani", headwear="topi", era="1890s",
+    role="primary", accent_role="accent",
+)
+
 PRESETS: dict[str, CharacterSpec] = {
-    "jamsetji": CharacterSpec(
-        name="Jamsetji", build="broad", height=1.02, skin=2, hair_style="short_crop", hair_color=4,
-        facial_hair="moustache", glasses="none", clothes="sherwani", headwear="topi", era="1890s",
-        role="primary", accent_role="accent",
-    ),
+    "jamshedji": _JAMSHEDJI,
+    "jamsetji": _JAMSHEDJI,
     "ananya": CharacterSpec(
         name="Ananya", build="average", height=0.98, skin=2, hair_style="bun", hair_color=0,
         facial_hair="none", glasses="round", clothes="sari", headwear="none", era="modern",

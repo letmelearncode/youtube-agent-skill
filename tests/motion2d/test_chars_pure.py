@@ -127,7 +127,8 @@ def test_deterministic_blink_and_cast_presets():
     assert min(vals) < 0.3
 
     assert len(cast.PRESETS) >= 8
-    spec = cast.get_spec("jamsetji")
+    spec = cast.get_spec("jamshedji")
+    assert spec.name == "Jamshedji"
     assert spec.clothes in cast.CLOTHES
     assert spec.headwear in cast.HEADWEAR
     assert 0 <= spec.skin <= 4 and 0 <= spec.hair_color <= 4
