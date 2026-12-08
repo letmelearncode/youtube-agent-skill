@@ -74,6 +74,8 @@ def _outfit_palette(spec, ctx) -> dict:
         "bottom": bottom,
         "bottom_d": shade(bottom, 0.18),
         "ink": ink,
+        "neutral": neutral,
+        "neutral_d": shade(neutral, 0.18),
         "shoe": ink,
         "shoe_d": shade(ink, 0.18),
     }
@@ -103,14 +105,20 @@ def _draw_arm(c: skia.Canvas, fk, props, side: str, pal: dict, clothes: str) -> 
     r = props.limb_r * 0.78
 
     # Upper arm
+    sleeve_d = shade(sleeve_col, 0.18)
+    s = props.scale
     c.save()
     c.translate(ux, uy)
     c.rotate(uang)
     if sleeve == "short":
         _capsule(c, props.upper_arm_len, r * 0.92, r * 0.80, skin_col)
-        _capsule(c, props.upper_arm_len * 0.56, r * 1.05, r * 1.00, sleeve_col)
+        cut = props.upper_arm_len * 0.56
+        _capsule(c, cut, r * 1.05, r * 1.00, sleeve_col)
+        c.drawRoundRect(R(-r * 1.02, cut - 10 * s, r * 1.02, cut + 6 * s), 4 * s, 4 * s, paint(sleeve_d))
     else:
         _capsule(c, props.upper_arm_len, r * 1.02, r * 0.90, sleeve_col)
+        if not far:
+            c.drawRoundRect(R(-r * 0.98, 4 * s, -r * 0.42, props.upper_arm_len - 4 * s), 6 * s, 6 * s, paint(sleeve_d))
     c.restore()
 
     # Forearm
@@ -119,49 +127,66 @@ def _draw_arm(c: skia.Canvas, fk, props, side: str, pal: dict, clothes: str) -> 
     c.rotate(fang)
     if sleeve == "full":
         _capsule(c, props.forearm_len, r * 0.88, r * 0.72, sleeve_col)
+        if not far:
+            c.drawRoundRect(R(-r * 0.84, 4 * s, -r * 0.36, props.forearm_len - 6 * s), 5 * s, 5 * s, paint(sleeve_d))
+        c.drawRoundRect(R(-r * 0.76, props.forearm_len - 12 * s, r * 0.76, props.forearm_len + 2 * s), 4 * s, 4 * s, paint(sleeve_d))
     elif sleeve == "three_quarter":
         _capsule(c, props.forearm_len, r * 0.76, r * 0.64, skin_col)
-        _capsule(c, props.forearm_len * 0.45, r * 0.88, r * 0.84, sleeve_col)
+        cut = props.forearm_len * 0.45
+        _capsule(c, cut, r * 0.88, r * 0.84, sleeve_col)
+        c.drawRoundRect(R(-r * 0.86, cut - 9 * s, r * 0.86, cut + 5 * s), 4 * s, 4 * s, paint(sleeve_d))
     else:
         _capsule(c, props.forearm_len, r * 0.78, r * 0.62, skin_col)
+        if not far:
+            c.drawRoundRect(R(-r * 0.72, 4 * s, -r * 0.30, props.forearm_len - 6 * s), 4 * s, 4 * s, paint(pal["skin_d"]))
     c.restore()
 
-    # Hand (rounded palm + thumb curve)
+    # Hand (rounded palm + thumb curve + subtle palm crease)
     c.save()
     c.translate(hx, hy)
     c.rotate(hang)
     hr = r * 0.78
     c.drawOval(R(-hr * 0.92, -hr * 0.25, hr * 0.95, props.hand_len * 0.95), paint(skin_col))
     c.drawCircle(hr * 0.72, props.hand_len * 0.30, hr * 0.42, paint(skin_col))
+    if not far:
+        c.drawLine(-hr * 0.15, props.hand_len * 0.34, hr * 0.45, props.hand_len * 0.48, paint(pal["skin_d"], stroke=max(1.8, 2.2 * s)))
     c.restore()
 
 
 def _draw_leg(c: skia.Canvas, fk, props, side: str, pal: dict, clothes: str) -> None:
     far = side == "l"
     leg_col = pal["bottom_d"] if far else pal["bottom"]
+    leg_d = shade(leg_col, 0.18)
     shoe_col = pal["shoe_d"] if far else pal["shoe"]
+    sole_col = pal["neutral_d"] if far else pal["neutral"]
+    s = props.scale
 
     tx, ty, tang, _, _ = fk[f"thigh_{side}"]
     sx, sy, sang, _, _ = fk[f"shin_{side}"]
     ax, ay, aang, _, _ = fk[f"foot_{side}"]
     r = props.limb_r
 
-    if True:
-        c.save()
-        c.translate(tx, ty)
-        c.rotate(tang)
-        tw = r * (1.28 if clothes == "salwar" else 1.12)
-        _capsule(c, props.thigh_len, tw, r * 0.98, leg_col)
-        c.restore()
+    c.save()
+    c.translate(tx, ty)
+    c.rotate(tang)
+    tw = r * (1.28 if clothes == "salwar" else 1.12)
+    _capsule(c, props.thigh_len, tw, r * 0.98, leg_col)
+    if not far:
+        c.drawRoundRect(R(-tw * 0.96, 6 * s, -tw * 0.46, props.thigh_len - 6 * s), 6 * s, 6 * s, paint(leg_d))
+    c.restore()
 
-        c.save()
-        c.translate(sx, sy)
-        c.rotate(sang)
-        sw = r * (1.14 if clothes == "salwar" else 0.95)
-        _capsule(c, props.shin_len, sw, r * 0.74, leg_col)
-        c.restore()
+    c.save()
+    c.translate(sx, sy)
+    c.rotate(sang)
+    sw = r * (1.14 if clothes == "salwar" else 0.95)
+    _capsule(c, props.shin_len, sw, r * 0.74, leg_col)
+    if not far:
+        c.drawRoundRect(R(-sw * 0.92, 6 * s, -sw * 0.42, props.shin_len - 8 * s), 5 * s, 5 * s, paint(leg_d))
+    if clothes != "sari":
+        c.drawRoundRect(R(-r * 0.78, props.shin_len - 12 * s, r * 0.78, props.shin_len + 2 * s), 4 * s, 4 * s, paint(leg_d))
+    c.restore()
 
-    # Shoe / foot: flat bottom at y = +props.ankle_h in ankle frame
+    # Shoe / foot: flat sole step + clean toe bevel at y = +props.ankle_h
     c.save()
     c.translate(ax, ay)
     c.rotate(aang)
@@ -174,6 +199,8 @@ def _draw_leg(c: skia.Canvas, fk, props, side: str, pal: dict, clothes: str) -> 
     shoe.cubicTo(fl * 0.72, -ah * 0.35, fl * 0.92, ah * 0.15, fl * 0.82, ah)
     shoe.close()
     c.drawPath(shoe, paint(shoe_col))
+    sole_h = max(3.0, ah * 0.24)
+    c.drawRoundRect(R(-r * 0.78, ah - sole_h, fl * 0.80, ah), 2 * s, 2 * s, paint(sole_col))
     c.restore()
 
 
@@ -198,11 +225,19 @@ def _draw_torso(c: skia.Canvas, fk, props, pal: dict, clothes: str) -> None:
     body.cubicTo(tw * 0.56, -total_h * 0.84, tw * 0.58, -total_h * 0.42, hw * 0.50, 12.0 * s)
     body.close()
 
+    body_shadow = skia.Path()
+    body_shadow.moveTo(-hw * 0.50, 12.0 * s)
+    body_shadow.cubicTo(-tw * 0.58, -total_h * 0.42, -tw * 0.56, -total_h * 0.84, -tw * 0.48, -total_h)
+    body_shadow.lineTo(-tw * 0.24, -total_h)
+    body_shadow.cubicTo(-tw * 0.30, -total_h * 0.82, -tw * 0.32, -total_h * 0.40, -hw * 0.24, 12.0 * s)
+    body_shadow.close()
+
     # Available vertical clearance below hips before floor (keeps seated hems above ground)
     hem_max = max(32.0 * s, -hy - props.ankle_h * 0.2)
 
     if clothes == "suit":
         c.drawPath(body, paint(pal["main"]))
+        c.drawPath(body_shadow, paint(pal["main_d"]))
         # Shirt V & tie
         c.drawPath(_poly([(-18 * s, -total_h), (0, -total_h + 70 * s), (22 * s, -total_h)]), paint(pal["paper"]))
         c.drawPath(_poly([
@@ -224,6 +259,8 @@ def _draw_torso(c: skia.Canvas, fk, props, pal: dict, clothes: str) -> None:
             (hw * 0.62, hem), (-hw * 0.62, hem),
         ])
         c.drawPath(skirt, paint(pal["main"]))
+        c.drawPath(body_shadow, paint(pal["main_d"]))
+        c.drawPath(_poly([(-hw * 0.50, 4 * s), (-hw * 0.24, 4 * s), (-hw * 0.30, hem), (-hw * 0.62, hem)]), paint(pal["main_d"]))
         c.drawRect(R(-6 * s, -total_h + 8 * s, 10 * s, max(0.0, hem - 15 * s)), paint(pal["main_d"]))
         c.drawRoundRect(R(-24 * s, -total_h - 14 * s, 26 * s, -total_h + 14 * s), 6 * s, 6 * s, paint(pal["main_d"]))
         for k in range(5):
@@ -234,12 +271,15 @@ def _draw_torso(c: skia.Canvas, fk, props, pal: dict, clothes: str) -> None:
         hem = min(130.0 * s, hem_max)
         tunic = _poly([(-hw * 0.49, 4 * s), (hw * 0.49, 4 * s), (hw * 0.55, hem), (-hw * 0.55, hem)])
         c.drawPath(tunic, paint(pal["main"]))
+        c.drawPath(body_shadow, paint(pal["main_d"]))
+        c.drawPath(_poly([(-hw * 0.49, 4 * s), (-hw * 0.22, 4 * s), (-hw * 0.26, hem), (-hw * 0.55, hem)]), paint(pal["main_d"]))
         c.drawRoundRect(R(-20 * s, -total_h - 10 * s, 22 * s, -total_h + 12 * s), 5 * s, 5 * s, paint(pal["acc"]))
         c.drawRect(R(-4 * s, -total_h + 10 * s, 8 * s, -total_h + 86 * s), paint(pal["acc"]))
 
     elif clothes == "sari":
         # Fitted choli blouse
         c.drawPath(body, paint(pal["acc"]))
+        c.drawPath(body_shadow, paint(pal["acc_d"]))
         # Draped sari skirt trimmed cleanly so moving ankles never orphan-float
         skirt_len = min(props.thigh_len + props.shin_len * 0.65, hem_max)
         skirt = _poly([
@@ -247,6 +287,7 @@ def _draw_torso(c: skia.Canvas, fk, props, pal: dict, clothes: str) -> None:
             (hw * 0.64, skirt_len), (-hw * 0.64, skirt_len),
         ])
         c.drawPath(skirt, paint(pal["main"]))
+        c.drawPath(_poly([(-hw * 0.50, -30 * s), (-hw * 0.25, -30 * s), (-hw * 0.34, skirt_len), (-hw * 0.64, skirt_len)]), paint(pal["main_d"]))
         c.drawRect(R(-12 * s, 0.0, 14 * s, skirt_len), paint(pal["main_d"]))
         c.drawRect(R(-hw * 0.63, max(0.0, skirt_len - 26 * s), hw * 0.63, skirt_len), paint(pal["acc"]))
         pallu = _poly([
@@ -261,18 +302,22 @@ def _draw_torso(c: skia.Canvas, fk, props, pal: dict, clothes: str) -> None:
         hem = min(155.0 * s, hem_max)
         kameez = _poly([(-hw * 0.48, 2 * s), (hw * 0.48, 2 * s), (hw * 0.58, hem), (-hw * 0.58, hem)])
         c.drawPath(kameez, paint(pal["main"]))
+        c.drawPath(body_shadow, paint(pal["main_d"]))
+        c.drawPath(_poly([(-hw * 0.48, 2 * s), (-hw * 0.22, 2 * s), (-hw * 0.28, hem), (-hw * 0.58, hem)]), paint(pal["main_d"]))
         c.drawPath(_poly([(-22 * s, -total_h), (0, -total_h + 52 * s), (22 * s, -total_h)]), paint(pal["acc"]))
         c.drawRect(R(-hw * 0.57, max(0.0, hem - 21 * s), hw * 0.57, hem), paint(pal["acc"]))
 
     elif clothes == "overalls":
-        # Under-shirt
+        # Under-shirt with far-side cel shadow
         c.drawPath(body, paint(pal["paper"]))
+        c.drawPath(body_shadow, paint(pal["paper_d"]))
         # Bib + lower waist
         bib = _poly([
             (-tw * 0.34, -total_h * 0.68), (tw * 0.34, -total_h * 0.68),
             (hw * 0.50, -10 * s), (hw * 0.50, 20 * s), (-hw * 0.50, 20 * s), (-hw * 0.50, -10 * s),
         ])
         c.drawPath(bib, paint(pal["main"]))
+        c.drawPath(_poly([(-tw * 0.34, -total_h * 0.68), (-tw * 0.14, -total_h * 0.68), (-hw * 0.24, 20 * s), (-hw * 0.50, 20 * s)]), paint(pal["main_d"]))
         for sg in (-1.0, 1.0):
             c.drawRect(R(sg * tw * 0.28 - 8 * s, -total_h, sg * tw * 0.28 + 8 * s, -total_h * 0.66), paint(pal["main_d"]))
             c.drawCircle(sg * tw * 0.26, -total_h * 0.65, 6 * s, paint(pal["acc"]))
@@ -280,6 +325,7 @@ def _draw_torso(c: skia.Canvas, fk, props, pal: dict, clothes: str) -> None:
 
     elif clothes == "uniform":
         c.drawPath(body, paint(pal["main"]))
+        c.drawPath(body_shadow, paint(pal["main_d"]))
         c.drawPath(_poly([(-20 * s, -total_h), (0, -total_h + 36 * s), (20 * s, -total_h)]), paint(pal["main_d"]))
         for sg in (-1.0, 1.0):
             c.drawRect(R(sg * tw * 0.30, -total_h - 4 * s, sg * tw * 0.46, -total_h + 10 * s), paint(pal["acc"]))
@@ -289,6 +335,7 @@ def _draw_torso(c: skia.Canvas, fk, props, pal: dict, clothes: str) -> None:
 
     elif clothes == "hoodie":
         c.drawPath(body, paint(pal["main"]))
+        c.drawPath(body_shadow, paint(pal["main_d"]))
         # Layered hood roll + pocket + drawstrings
         c.drawRoundRect(R(-tw * 0.34, -total_h - 14 * s, tw * 0.34, -total_h + 24 * s), 14 * s, 14 * s, paint(pal["main_d"]))
         pocket = _poly([
@@ -300,6 +347,7 @@ def _draw_torso(c: skia.Canvas, fk, props, pal: dict, clothes: str) -> None:
             c.drawLine(lx, -total_h + 22 * s, lx, -total_h + 94 * s, paint(pal["paper"], stroke=4.5 * s))
     else:
         c.drawPath(body, paint(pal["main"]))
+        c.drawPath(body_shadow, paint(pal["main_d"]))
 
     c.restore()
 
@@ -511,9 +559,17 @@ def _draw_head(
     c.rotate(hang)
 
     _draw_hair_back(c, spec, props, pal)
-    # Head oval
-    c.drawOval(R(-w * 0.46, -h * 0.96, w * 0.46, -h * 0.02), paint(pal["skin"]))
-    # Subtle near ear
+    # Head oval + flat 2.5D far-side cel shadow crescent clipped strictly to head contour
+    head_rect = R(-w * 0.46, -h * 0.96, w * 0.46, -h * 0.02)
+    c.drawOval(head_rect, paint(pal["skin"]))
+    head_clip = skia.Path()
+    head_clip.addOval(head_rect)
+    c.save()
+    c.clipPath(head_clip)
+    c.drawOval(R(-w * 0.56, -h * 1.00, -w * 0.14, h * 0.04), paint(pal["skin_d"]))
+    c.drawOval(R(-w * 0.52, -h * 0.14, w * 0.46, h * 0.08), paint(pal["skin_d"], 0.45))
+    c.restore()
+    # Subtle near ear with inner depth
     c.drawCircle(-w * 0.44, -h * 0.44, w * 0.11, paint(pal["skin"]))
     c.drawCircle(-w * 0.43, -h * 0.44, w * 0.055, paint(pal["skin_d"]))
 
