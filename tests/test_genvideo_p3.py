@@ -194,10 +194,10 @@ def test_qc_keyframe_gate_and_bounded_rerolls(tmp_path, monkeypatch):
     with pytest.raises(GenVideoError, match="keyframes not approved"):
         qc.generate_clips(proj, SCRIPT, i2v_provider=dry, size="180x320", cap_usd=15.0)
 
-    with pytest.raises(GenVideoError, match="owner confirmation"):
-        qc.approve_keyframes(proj, SCRIPT, approved_by_owner=False)
+    with pytest.raises(GenVideoError, match="owner's own words"):
+        qc.approve_keyframes(proj, SCRIPT, owner_words="  ")
 
-    qc.approve_keyframes(proj, SCRIPT, note="looks good", approved_by_owner=True)
+    qc.approve_keyframes(proj, SCRIPT, owner_words="keyframes look good, go ahead")
     assert qc.missing_keyframe_approvals(proj, SCRIPT) == []
 
     # Paid-like stub provider that fails QC on attempt 0 and passes on attempt 1
@@ -241,7 +241,7 @@ def test_qc_keyframe_gate_and_bounded_rerolls(tmp_path, monkeypatch):
     proj2 = tmp_path / "film2"
     proj2.mkdir()
     qc.generate_keyframes(proj2, SCRIPT, dry, size="180x320", cap_usd=15.0)
-    qc.approve_keyframes(proj2, SCRIPT, approved_by_owner=True)
+    qc.approve_keyframes(proj2, SCRIPT, owner_words="approved")
 
     always_bad_calls = 0
 
@@ -267,3 +267,67 @@ def test_qc_keyframe_gate_and_bounded_rerolls(tmp_path, monkeypatch):
         qc.generate_clips(proj2, SCRIPT, i2v_provider=_BadProvider(), size="180x320",
                           cap_usd=15.0, max_rerolls=2, clip_seconds=8.0)
     assert always_bad_calls == 3
+
+
+# ---------------------------------------------------------------- attended commands
+def _film(tmp_path):
+    from tests.genvideo_fixture import make
+    film = make(tmp_path / "film", clips=False)
+    return film
+
+
+def test_approval_stores_the_owner_words_and_an_unquoted_file_does_not_count(tmp_path, monkeypatch):
+    monkeypatch.delenv("GENVIDEO_NO_SPEND", raising=False)
+    proj = tmp_path / "film"
+    proj.mkdir()
+    qc.generate_keyframes(proj, SCRIPT, providers.DryRunProvider(), size="180x320", cap_usd=15.0)
+    out = qc.approve_keyframes(proj, SCRIPT, owner_words="Yes, these keyframes are fine")
+    doc = json.loads(out.read_text())
+    assert doc["owner_words"] == "Yes, these keyframes are fine"
+    assert qc.missing_keyframe_approvals(proj, SCRIPT) == []
+    doc.pop("owner_words")
+    out.write_text(json.dumps(doc))
+    assert qc.missing_keyframe_approvals(proj, SCRIPT)          # hashes alone are not an approval
+
+
+def test_paid_commands_need_the_confirmed_amount_and_refuse_no_spend(tmp_path, monkeypatch, capsys):
+    from pipeline.genvideo.cli import main
+    film = _film(tmp_path)
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(f'config_dir = "{tmp_path}"\n')
+    monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key")
+    monkeypatch.delenv("GENVIDEO_NO_SPEND", raising=False)
+    assert main(["keyframes", "--project", str(film), "--config", str(cfg)]) == 2
+    assert "--approved-usd" in capsys.readouterr().err
+    monkeypatch.setenv("GENVIDEO_NO_SPEND", "1")
+    assert main(["make-clips", "--project", str(film), "--config", str(cfg), "--approved-usd", "5"]) == 2
+    assert "GENVIDEO_NO_SPEND" in capsys.readouterr().err
+
+
+def test_cap_is_the_smaller_of_config_and_confirmed_amount(tmp_path):
+    import argparse
+    from pipeline.config import load_config
+    from pipeline.genvideo.cli import _cap
+    cfg = load_config(tmp_path / "none.toml")
+    a = argparse.Namespace(provider="gemini", command="keyframes", approved_usd=4.0)
+    assert _cap(a, cfg) == 4.0
+    a.approved_usd = 40.0
+    assert _cap(a, cfg) == cfg.genvideo_cost_cap_usd == 15.0
+
+
+def test_dryrun_rehearsal_runs_keyframes_approval_and_clips(tmp_path, monkeypatch, capsys):
+    from pipeline.genvideo.cli import main
+    monkeypatch.delenv("GENVIDEO_NO_SPEND", raising=False)
+    film = _film(tmp_path)
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(f'config_dir = "{tmp_path}"\n')
+    common = ["--project", str(film), "--config", str(cfg), "--provider", "dryrun", "--size", "180x320"]
+    assert main(["keyframes", *common]) == 0
+    assert (film / "out" / "probe" / "keyframes.jpg").is_file()
+    assert main(["make-clips", *common]) == 2                       # not approved yet
+    assert "not approved" in capsys.readouterr().err
+    assert main(["approve-keyframes", "--project", str(film)]) == 2  # no words, no approval
+    assert main(["approve-keyframes", "--project", str(film), "--owner-words", "approved, go"]) == 0
+    assert main(["make-clips", *common]) == 0
+    assert sorted(p.name for p in (film / "assets" / "clips").glob("*.mp4")) == ["1.mp4", "3.mp4"]
+    assert not (film / "cost_ledger.jsonl").exists()                # a rehearsal spends nothing

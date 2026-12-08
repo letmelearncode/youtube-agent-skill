@@ -41,14 +41,15 @@ def load_keyframe_approvals(project: Path) -> dict:
         return {}
 
 
-def approve_keyframes(project: Path, script: dict, *, note: str = "",
-                      approved_by_owner: bool = False) -> Path:
-    """Record owner approval of current keyframe PNGs in film/keyframes_approved.json.
+def approve_keyframes(project: Path, script: dict, *, owner_words: str) -> Path:
+    """Record the owner's approval of the current keyframe PNGs in film/keyframes_approved.json.
 
-    Never called automatically by overnight or qc: requires explicit owner confirmation.
+    owner_words is the owner's own message approving them, quoted exactly: a gate needs the owner's
+    words, so an empty or missing quote is refused. Never called by overnight or qc itself.
     """
-    if not approved_by_owner:
-        raise GenVideoError("keyframe approval requires explicit owner confirmation (approved_by_owner=True)")
+    if not isinstance(owner_words, str) or not owner_words.strip():
+        raise GenVideoError("keyframe approval needs the owner's own words, quoted exactly "
+                            "(cli approve-keyframes --owner-words \"...\")")
     project = Path(project)
     approved: dict[str, str] = {}
     for ln in lines(script):
@@ -62,7 +63,7 @@ def approve_keyframes(project: Path, script: dict, *, note: str = "",
     out = project / KEYFRAMES_APPROVED
     out.write_text(json.dumps({
         "approved_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "note": note,
+        "owner_words": owner_words.strip(),
         "keyframes": approved,
     }, indent=1, ensure_ascii=False) + "\n")
     return out
@@ -73,6 +74,8 @@ def missing_keyframe_approvals(project: Path, script: dict) -> list[str]:
     project = Path(project)
     doc = load_keyframe_approvals(project)
     table = doc.get("keyframes") if isinstance(doc.get("keyframes"), dict) else {}
+    if not str(doc.get("owner_words") or "").strip():
+        table = {}          # an approval that does not quote the owner does not count
     problems = []
     for ln in lines(script):
         if ln.get("provider_tier", "i2v") == "hud":

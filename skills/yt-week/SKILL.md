@@ -215,10 +215,18 @@ If the owner records after all:
   `python -m pipeline.genvideo.cli validate --project <ep>/film`.
 - **Narration (`script_approved -> narrated`):** run `python -m pipeline.genvideo.cli tts --project <ep>/film`
   (attended `gemini-3.8-flash-tts`, `--presentation short`) then `timing` to write `narration.m4a` and `timing.json`.
-- **Keyframes & clips (`narrated -> scene_built`):** generate keyframes (`qc.generate_keyframes`),
-  inspect them, obtain explicit owner approval (`qc.approve_keyframes(..., approved_by_owner=True)` -> `film/keyframes_approved.json`),
-  then run attended `qc.generate_clips` (bounded at `genvideo_max_rerolls` and `genvideo_cost_cap_usd`),
-  probe/strip (`cli.py probe/strip`), `filmcheck fonts/glyphs/safe`, and `30s` draft before Gate 2.
+- **Keyframes & clips (`narrated -> scene_built`), attended only, and they spend money:**
+  1. Rehearse for free first: `python -m pipeline.genvideo.cli keyframes --project <ep>/film --provider dryrun`,
+     then `approve-keyframes` and `make-clips` the same way, to see the flow work.
+  2. Tell the owner the estimate (`cli validate` prints it) and ask for the exact amount. Only with
+     their figure: `python -m pipeline.genvideo.cli keyframes --project <ep>/film --approved-usd <amount>`.
+     The cap is the smaller of that and `genvideo_cost_cap_usd`.
+  3. Look at `film/out/probe/keyframes.jpg` yourself, show it to the owner, and record their approval
+     with their message quoted exactly: `cli approve-keyframes --project <ep>/film --owner-words "<their words>"`.
+     Never write their words for them; a changed keyframe needs a new approval.
+  4. `cli make-clips --project <ep>/film --approved-usd <amount>`: each clip is QC-checked, with at most
+     `genvideo_max_rerolls` rerolls; every paid call lands in `film/cost_ledger.jsonl`.
+  5. Then probe/strip (`cli.py probe/strip`), `filmcheck fonts/glyphs/safe`, and a 30 s draft before Gate 2.
 - **Overnight & upload:** `overnight.py` enforces `GENVIDEO_NO_SPEND=1`, renders `out/shorts/short1.mp4`
   (15–180 s, 9:16, `-13 LUFS`, no `final.mp4` or `thumbnail.jpg`), and `upload_shorts.py` uploads
   with `containsSyntheticMedia = True`.
