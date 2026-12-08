@@ -122,8 +122,9 @@ def test_native_commands(cfg, monkeypatch):
     assert len(calls) == 4
     r1 = calls[0]
     assert Path(r1[1]).name == "render.py" and r1[2:4] == ["--project", str(ep.folder.resolve() / "film")]
-    assert r1[4:] == ["--t0", "5", "--t1", "30.5", "--size", "1080x1920",
-                      "--out", str(shorts / "short1_raw.mp4"), "--audio", "audio/mix.m4a"]
+    # built by the style engine's render(): the same arguments as before profiles, in its order
+    assert r1[4:] == ["--size", "1080x1920", "--out", str(shorts / "short1_raw.mp4"),
+                      "--t0", "5", "--t1", "30.5", "--audio", "audio/mix.m4a"]
     f1 = calls[1]
     assert f1[0] == "ffmpeg" and f1[f1.index("-i") + 1] == str(shorts / "short1_raw.mp4")
     assert f1[-1] == str(shorts / "short1.mp4")

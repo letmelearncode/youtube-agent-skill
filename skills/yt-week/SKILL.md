@@ -164,6 +164,15 @@ $CPY $PLUGIN/scripts/new_project.py <ep>/film --title "<working title>"
 ln -sf ../script.json <ep>/film/script.json       # relative to film/, so it points at <ep>/script.json
 ```
 
+**A `motion2d` episode** (style `motion2d` in `episode status`) scaffolds from the repo instead:
+`cp -R templates/motion2d/ <ep>/film` (what its engine's `scaffold` runs), then the same
+`script.json` symlink. The narration steps below are the same for both styles (the plugin's
+`tts_say.py`, `split_takes.py`, `build_narration.py` write `audio/timing.json`, which motion2d
+reads). Read `motion2d/README.md` before section 7; there, `motion2d/cli.py prepare`,
+`probe` and `strip` take the place of `prep_assets.py` and `render.py --probe/--strip`, and the
+look is the scene's `Film(doc, theme=...)` (`ledger`, `monsoon`, `steel`). Before Gate 2 also run
+`$PY -m pipeline.filmcheck idle --episode <slug>` and `safe --episode <slug> --size 1920x1080`.
+
 All plugin scripts take `--project <ep>/film` and resolve **relative** paths (`--out`, `--audio`)
 against that folder; give anything outside `film/` relative to `film/` (e.g. `../out/x`), never absolute:
 `burn_captions.py` crashes on an absolute `--out` (R20).

@@ -1,10 +1,11 @@
 """motion2d command line: what the style pack's engine adapter runs (spec §5).
 
     python -m motion2d.cli prepare --project film                                 # pack fonts into fonts/, build.json
+    python -m motion2d.cli fonts  --project film                                  # only the fonts, then check them
     python -m motion2d.cli probe  --project film --times 1,4.5,9 [--size 1280x720]
     python -m motion2d.cli strip  --project film --t0 4.6 --t1 5.6 --n 12 [--size 1280x720]
     python -m motion2d.cli render --project film --out out/raw.mp4 [--size 2560x1440] [--t0 --t1] [--audio a.m4a] [--workers N]
-    python -m motion2d.cli items  --project film --t 4.2 [--size 1080x1920]      # JSON on stdout
+    python -m motion2d.cli items  --project film --times 4.2,5 [--size 1080x1920] # one JSON line per moment
     python -m motion2d.cli texts  --project film [--check]                        # every string the film draws
     python -m motion2d.cli cues   --project film                                  # writes sfx_cues.json
     python -m motion2d.cli figures --project film [--check]                     # numbers on screen and sources
@@ -77,11 +78,24 @@ def cmd_strip(a, film):
     return 0
 
 
+SETTLED_SPEED = 12.0   # 4K screen px per frame, pipeline.filmcheck's threshold
+
+
+def items_line(film, r, t: float, size) -> dict:
+    """One moment in the shape pipeline.filmcheck reads from every style's items_at: rectangles and
+    the view in the same units (screen px here), and whether the camera is settled."""
+    speed = film.screen_speed(t)
+    return {"t": t, "size": f"{size[0]}x{size[1]}", "layout": film.layout, "view": [0, 0, size[0], size[1]],
+            "screen_speed": None if speed == float("inf") else round(speed, 3),
+            "settled": speed <= SETTLED_SPEED, "items": r.items_at(t)}
+
+
 def cmd_items(a, film):
+    """One JSON line per moment: --times 1,2.5,4 (or the single --t)."""
     from motion2d.core.render import Renderer
     r = Renderer(film, *a.size)
-    print(json.dumps({"t": a.t, "size": list(a.size), "layout": film.layout,
-                      "screen_speed": film.screen_speed(a.t), "items": r.items_at(a.t)}))
+    for t in a.times or [a.t]:
+        print(json.dumps(items_line(film, r, t, a.size), ensure_ascii=False))
     return 0
 
 
@@ -175,13 +189,23 @@ def cmd_render(a, film_unused):
     return 0
 
 
+def cmd_fonts(a, film_unused):
+    """The pack's fonts into fonts/ by role, then check every role file matches the pack's."""
+    from motion2d.prepare import copy_fonts, fonts_match
+    copy_fonts(a.project)
+    probs = fonts_match(a.project)
+    for p in probs:
+        print(f"FAIL {p}")
+    return 1 if probs else 0
+
+
 def cmd_prepare(a, film_unused):
     from motion2d.prepare import prepare
     report = prepare(a.project, a.size, a.scene)
     return 1 if report["problems"] else 0
 
 
-COMMANDS = {"prepare": cmd_prepare, "probe": cmd_probe, "strip": cmd_strip, "render": cmd_render, "items": cmd_items,
+COMMANDS = {"fonts": cmd_fonts, "prepare": cmd_prepare, "probe": cmd_probe, "strip": cmd_strip, "render": cmd_render, "items": cmd_items,
             "texts": cmd_texts, "cues": cmd_cues, "figures": cmd_figures, "lint": cmd_lint, "bench": cmd_bench,
             "selfcheck": cmd_selfcheck}
 
@@ -223,7 +247,7 @@ def main(argv=None) -> int:
     from motion2d.lib.maps import MapError
     from motion2d.lib.photo import PhotoError
     try:
-        film = None if a.command in ("render", "prepare") else build(a.project, a.size, a.scene)
+        film = None if a.command in ("render", "prepare", "fonts") else build(a.project, a.size, a.scene)
         return COMMANDS[a.command](a, film)
     except (SceneError, TimingError, FontError, MapError, PhotoError, ChartError) as e:
         print(e)

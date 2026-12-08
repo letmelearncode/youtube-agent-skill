@@ -1,0 +1,13 @@
+# Style pack: motion2d, flat 2D motion graphics drawn in code (docs/specs/2026-12-08-motion2d-engine-spec.md).
+# Experimental until its reference episode passes Gate 3 and the owner promotes it (spec §11, phase 5).
+status = "experimental"
+engine = "engine.py:Motion2DEngine"
+reference_doc = "motion2d/README.md"        # what the agent reads before writing scene.py
+portrait = "templates/motion2d/scene.py"    # one scene, both layouts (doc.layout)
+python = "motion2d_python"                  # config key of the interpreter (default: cinematic_python)
+
+[safe_zone]                       # Shorts UI zones, fractions of the 9:16 frame (motion2d spec §6 item 3)
+top = 0.14
+bottom = 0.30
+right = 0.12
+# no checked_roles: items flagged hero, and any text with a digit, are checked; "backdrop" and "tag" never

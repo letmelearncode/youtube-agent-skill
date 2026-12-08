@@ -159,7 +159,7 @@ methods. The overnight run and yt-week call only these:
 | `strip(project, t0, t1, n, size)` | contact sheet of a move | `render.py --strip` |
 | `render(project, out, size, t0=None, t1=None, audio=None)` | the film or a span | `render.py` |
 | `captions(project, out, srt_only=False)` | burned captions or SRT | `burn_captions.py` |
-| `items_at(project, t, size)` | item rectangles, for `filmcheck frames` | `tools/film/check_frames.py` internals |
+| `items_at(project, t, size)` | item rectangles, for `filmcheck frames` (`t` may be a list: one JSON line per moment) | `tools/film/items_at.py` |
 
 ```toml
 status = "stable"

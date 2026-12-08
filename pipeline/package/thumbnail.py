@@ -13,9 +13,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from pipeline import profile
 from pipeline.config import Config, load_config
 from pipeline.episode import Episode, EpisodeError
-from pipeline.film import Runner, default_runner, film_cmd
+from pipeline.film import Runner, default_runner
 
 SIZE = (1280, 720)
 MAX_BYTES = 2 * 1024 * 1024
@@ -69,7 +70,8 @@ def make(ep: Episode, cfg: Config, runner: Runner = default_runner) -> Path:
     if not text or len(text.split()) > MAX_WORDS:
         raise ValueError(f"thumbnail text must be 1 to {MAX_WORDS} words, got {text!r}")
     project = ep.folder / "film"
-    runner(film_cmd(cfg, "render.py", project, "--probe", str(t), "--size", f"{SIZE[0]}x{SIZE[1]}"))
+    [(_, probe_cmd)] = profile.load(ep).engine(cfg).probe(project, [t], f"{SIZE[0]}x{SIZE[1]}")
+    runner(probe_cmd)
     probe = _probe_path(project, t)
     if not probe.is_file():
         raise EpisodeError(f"render.py did not produce {probe}")
