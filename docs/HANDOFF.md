@@ -152,3 +152,38 @@ Lessons for the next Short:
   `film/out/probe/keyframes.jpg` -> `approve-keyframes --owner-words "<their exact words>"` ->
   make-clips (paid) -> probe/strip/filmcheck -> Gate 2.
 - Disk: doctor fails at 7.4 GB free (wants 20 GB). The owner said "Go ahead anyway" for this Short.
+
+---
+
+# Handoff 3: Instagram for every Short (for Antigravity, 2026-12-08)
+
+Read `docs/specs/2026-12-08-instagram-spec.md` first; it is the whole brief. Rules from Handoff 1
+still bind, plus the spec's §7 (Instagram posts are public: no `--live` without the owner's own
+words in `meta/insta_approved.json`).
+
+## Where to work
+
+- Worktree: `/Users/abhishekkumar/work/projects/yt-pipeline/youtube-agent-skill-next`
+- `git checkout -b feat/instagram feat/genvideo-p2` (genvideo-p2 is at the commit that adds this note).
+- Pipeline Python: `~/.venvs/yt-pipeline/bin/python`. Tests: `-m pytest -q` (471 pass today), e2e `-m e2e` (3 pass).
+- Reference episode: `episodes/2026-W50-chenab-bridge` (outside the repo). Render with `GENVIDEO_NO_SPEND=1`.
+
+## Order
+
+1. Phase 1 (spec §5.1), no network. Commit `feat(instagram): phase 1 - Reel cut, cover, carousel, story and caption checks`.
+   Show the owner `out/insta/carousel/` and the Instagram end card frame before phase 2.
+2. Phase 2 (spec §5.2), fake opener only. Commit `feat(instagram): phase 2 - auth, publisher, owner gate (mocked)`.
+3. **Stop.** Phase 3 needs the owner: the Meta app set-up (spec §6), decision D1 (resumable upload
+   via a Facebook Page, or a temporary public link), `auth login`, then their own words before any
+   `--live`. Ask; never accept terms, create accounts or type the token for them.
+4. Phase 4 after the first live post works.
+
+## Where things stand
+
+- Instagram `@the_business_decode_976` is a professional account (owner, 2026-12-08). No Meta app yet.
+- The chenab-bridge YouTube video is private (`xj8IaDIhibg`); D3 means nothing goes to Instagram
+  until the owner makes it public.
+- Handles already in `~/.config/yt-pipeline/config.toml`: `channel_name`, `youtube_handle`,
+  `instagram_handle` (read by `pipeline/genvideo/assemble.end_card`).
+
+Commit trailer: use your own agent's, not Claude's.
