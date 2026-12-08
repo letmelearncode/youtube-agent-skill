@@ -1,0 +1,8 @@
+# Style pack: the cinematic-film plugin's documentary board (today's renderer).
+# See docs/specs/2026-12-08-profiles-spec.md §4.3. The plugin itself stays read-only.
+status = "stable"
+owner_promoted_at = "2026-12-08"
+reference_episode = "2026-W50-jio-400m"
+engine = "engine.py:CinematicEngine"
+reference_doc = "<plugin_dir>/SKILL.md"   # what the agent must read before writing the scene
+portrait = "templates/film/portrait.py"

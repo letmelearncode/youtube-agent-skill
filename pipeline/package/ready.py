@@ -55,6 +55,9 @@ def _chapter_problems(lines: list[str]) -> list[str]:
 
 def validate(ep: Episode) -> list[str]:
     problems = [f"missing file: {rel}" for rel in REQUIRED if not (ep.folder / rel).is_file()]
+    # An experimental pack is never shipped (gate 3 refuses it too; this catches a hand-edited state).
+    problems += [f"profile: {p.label()} is experimental and cannot be uploaded"
+                 for p in ep.profile().packs() if p.status == "experimental"]
     for rel in TEXT_FILES:
         f = ep.folder / rel
         if f.is_file() and not f.read_text().strip():

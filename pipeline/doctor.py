@@ -5,7 +5,9 @@ any required check fails; elevenlabs_key and api_audit are informational and nev
 fail the run. api_audit says WARN when api_audited = true but there is no
 lock-test record (<config_dir>/api-lock-test.md): docs/api-audit/README.md says to
 set the flag only after the lock test or an approved audit, and the record is how
-a later session (or another agent) can tell that happened.
+a later session (or another agent) can tell that happened. packs validates every pack under
+packs/ (pipeline.profile): a broken pack fails, and experimental packs and folders that are
+not packs yet are reported.
 
     python -m pipeline.doctor [--config PATH]
 """
@@ -20,6 +22,7 @@ from pipeline.config import Config, load_config
 
 MIN_FREE_BYTES = 20 * 1024**3
 INFORMATIONAL = {"elevenlabs_key", "api_audit"}
+SHOW_FIX = {"packs"}          # printed even when ok: which packs exist and which are experimental
 PIPELINE_VENV_PYTHON = Path("~/.venvs/yt-pipeline/bin/python")
 
 
@@ -77,6 +80,29 @@ def _disk_check(cfg: Config) -> Check:
                  f"{free / 1024**3:.1f} GB free at {probe}; need >= 20 GB")
 
 
+def _packs_check() -> Check:
+    from pipeline import profile
+    found = profile.all_packs()
+    broken = [f"{k} {n}: {why}" for k, n, why in (x for x in found if not isinstance(x, profile.Pack))
+              if not why.startswith("no pack.toml")]
+    if broken:
+        return Check("packs", False, "fix the pack: " + " | ".join(broken))
+    packs = [x for x in found if isinstance(x, profile.Pack)]
+    stable = [p.label() for p in packs if p.stable]
+    notes = [f"{len(stable)} stable ({', '.join(stable)})"]
+    experimental = [p.label() for p in packs if not p.stable]
+    if experimental:
+        notes.append("experimental, refused at gate 3: " + ", ".join(experimental))
+    not_packs = [f"{k} {n}" for k, n, _ in (x for x in found if not isinstance(x, profile.Pack))]
+    if not_packs:
+        notes.append("not packs yet (no pack.toml): " + ", ".join(not_packs))
+    missing = [f"{k} {profile.DEFAULTS[k]}" for k in profile.DEFAULTS
+               if not any(p.kind == k and p.name == profile.DEFAULTS[k] and p.stable for p in packs)]
+    if missing:
+        return Check("packs", False, "the default packs must exist and be stable: " + ", ".join(missing))
+    return Check("packs", True, "; ".join(notes), warn=bool(experimental))
+
+
 def checks(cfg: Config) -> list[Check]:
     config_file = cfg.config_dir / "config.toml"
     pipeline_python_ok = PIPELINE_VENV_PYTHON.expanduser().is_file()
@@ -97,6 +123,7 @@ def checks(cfg: Config) -> list[Check]:
               "" if elevenlabs_key(cfg) else "needed only for clone weeks"),
         _disk_check(cfg),
         _api_audit_check(cfg),
+        _packs_check(),
     ]
 
 
@@ -106,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     failed = False
     for c in checks(load_config(args.config)):
-        show_fix = c.fix and (not c.ok or c.name in INFORMATIONAL)
+        show_fix = c.fix and (not c.ok or c.name in INFORMATIONAL or c.name in SHOW_FIX)
         tag = "FAIL" if not c.ok else ("WARN" if c.warn else "ok  ")
         print(f"{tag} {c.name}" + (f": {c.fix}" if show_fix else ""))
         failed |= not c.ok and c.name not in INFORMATIONAL

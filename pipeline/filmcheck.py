@@ -13,11 +13,16 @@ plugin's engine), with the plain-Python parts here so they are tested in the pip
     python -m pipeline.filmcheck frames --episode <slug>      # the spans in meta/shorts.json, 9:16
     python -m pipeline.filmcheck fonts --episode <slug>       # export scene fonts for the captions
 
+`fonts` first copies the fonts of the episode's language pack (packs/languages/<L>/fonts/, one
+file per role, e.g. body.ttf) into film/fonts/, then exports the scene's roles; a pack with no
+fonts (en-IN) leaves film/fonts/ to the scene, as before profiles.
+
 Each prints one line per problem and exits 1 when there is any, 0 when clean, 2 on an error.
 """
 import argparse
 import ast
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -129,6 +134,21 @@ def tool_cmd(cfg: Config, tool: str, project: Path, *args: str) -> list[str]:
             "--plugin", str(cfg.plugin_dir / "scripts"), *args]
 
 
+def copy_pack_fonts(ep) -> list[str]:
+    """Copy the episode's language-pack fonts into film/fonts/; the names copied ([] for none)."""
+    src = ep.profile().language.folder / "fonts"
+    if not src.is_dir():
+        return []
+    dest = ep.folder / "film" / "fonts"
+    copied = []
+    for f in sorted(src.iterdir()):
+        if f.suffix.lower() in (".ttf", ".otf"):
+            dest.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, dest / f.name)
+            copied.append(f.name)
+    return copied
+
+
 def _run(cmd: list[str]) -> int:
     return subprocess.run(cmd).returncode
 
@@ -152,6 +172,9 @@ def main(argv: list[str] | None = None, run=_run) -> int:
         if args.check == "glyphs":
             cmd = tool_cmd(cfg, "check_glyphs.py", film)
         elif args.check == "fonts":
+            copied = copy_pack_fonts(ep)
+            if copied:
+                print(f"language pack fonts: {', '.join(copied)}")
             cmd = tool_cmd(cfg, "export_fonts.py", film)
         else:
             spans = ep.folder.resolve() / "meta" / "shorts.json"
@@ -159,7 +182,7 @@ def main(argv: list[str] | None = None, run=_run) -> int:
                 print(f"no {spans}: write the Shorts spans first (/yt-shorts)")
                 return 2
             cmd = tool_cmd(cfg, "check_frames.py", film, "--spans", str(spans), "--size", args.size)
-    except FileNotFoundError as e:
+    except (FileNotFoundError, EpisodeError) as e:
         print(e)
         return 2
     return run(cmd)

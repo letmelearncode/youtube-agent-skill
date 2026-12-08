@@ -40,6 +40,7 @@ from pathlib import Path
 URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 VOICES_URL = "https://generativelanguage.googleapis.com/v1beta/voices"
 MODEL = "gemini-3.8-flash-tts"
+# The default language pack's name (pipeline.profile); its locale and accent come from the pack.
 DEFAULT_LANGUAGE = "en-IN"
 RATE = 24000  # unary responses are 24 kHz mono 16-bit WAV
 
@@ -450,6 +451,28 @@ def _compose_style(parts: list[str]) -> str:
     return ", ".join(kept)
 
 
+def tts_style(language: str) -> str:
+    """The style prefix the language pack whose locale is `language` declares; "" with no such pack.
+
+    The accent is the pack's to say (profiles spec §4.2): an unknown locale gets no prefix rather than
+    another language's."""
+    from pipeline import profile
+    want = (language or "").lower()
+    for pack in profile.all_packs():
+        if isinstance(pack, profile.Pack) and pack.kind == "language" \
+                and want in (pack["tts_locale"].lower(), pack["bcp47"].lower()):
+            return pack["tts_style"]
+    return ""
+
+
+def episode_locale(episode: str, config: str | None = None) -> str:
+    """The TTS locale of an episode's language pack."""
+    from pipeline.config import load_config
+    from pipeline.episode import Episode
+    ep = Episode.load(load_config(Path(config) if config else None), episode)
+    return ep.profile().language["tts_locale"]
+
+
 def build_segments(
     paragraphs: list[str],
     take_name: str = "",
@@ -469,7 +492,7 @@ def build_segments(
     take_beat = ctx.get("take_beat", "")
     take_style = ctx.get("take_style", "")
     on_screen = ctx.get("on_screen", "")
-    accent_prefix = "steady Indian English accent" if language.lower().startswith("en-in") else ""
+    accent_prefix = tts_style(language)
 
     segments: list[dict[str, str]] = []
     for idx, (beat_dir, style_dir, clean) in enumerate(parsed):
@@ -669,7 +692,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("txt", nargs="?", type=Path)
     ap.add_argument("out", nargs="?", type=Path)
     ap.add_argument("--voice", default=None, help="prebuilt name or Voice Design ID (default: gemini.voice or Charon)")
-    ap.add_argument("--language", default=None, help="BCP-47 locale tag (default: script.json or en-IN)")
+    ap.add_argument("--language", default=None,
+                    help="BCP-47 locale tag (default: script.json, else the --episode profile's language "
+                         "pack, else en-IN)")
+    ap.add_argument("--episode", default=None, help="episode slug: take the locale from its profile")
+    ap.add_argument("--config", default=None, help="config.toml, with --episode")
     ap.add_argument("--presentation", default=None,
                     help="presentation profile (documentary, explainer, storytelling, short, tutorial, news, or custom)")
     ap.add_argument("--script", type=Path, default=None,
@@ -696,7 +723,9 @@ def main(argv: list[str] | None = None) -> int:
     take_name = a.txt.stem
     script_path = _find_script_path(a.script, a.txt, a.out)
     script_ctx = load_script_context(script_path, take_name=take_name)
-    language = a.language if a.language is not None else (script_ctx.get("language") or DEFAULT_LANGUAGE)
+    language = a.language if a.language is not None else (
+        script_ctx.get("language")
+        or (episode_locale(a.episode, a.config) if a.episode else DEFAULT_LANGUAGE))
     presentation = a.presentation or script_ctx.get("presentation") or DEFAULT_PRESENTATION
 
     segments = build_segments(

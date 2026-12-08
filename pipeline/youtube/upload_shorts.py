@@ -74,9 +74,13 @@ def problems(ep: Episode, spec: list[dict]) -> list[str]:
 
 def body(ep: Episode, s: dict) -> dict:
     url = f"https://youtu.be/{ep.video_id}" if ep.video_id else "{video_url}"
+    prof = ep.profile()
     return {
         "snippet": {"title": s["title"], "description": s["description"].replace("{video_url}", url),
-                    "tags": s.get("tags", DEFAULT_TAGS), "categoryId": "27"},       # Education
+                    "tags": s.get("tags", DEFAULT_TAGS),
+                    "categoryId": prof.category["youtube_category_id"],      # "27" Education by default
+                    "defaultLanguage": prof.language["youtube_default_language"],
+                    "defaultAudioLanguage": prof.language["youtube_default_language"]},
         "status": {"privacyStatus": "private",                                       # hard-coded
                    "selfDeclaredMadeForKids": False,
                    "containsSyntheticMedia": ep.uses_synthetic_media()},

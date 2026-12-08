@@ -6,8 +6,9 @@
 --live is refused until config.toml has api_audited = true (YouTube locks
 videos from unaudited API projects). Until then, upload by hand from UPLOAD.md.
 A live upload needs state ready_to_upload and a clean package check; it sends
-videos.insert (resumable), thumbnails.set and captions.insert (en, "English"),
-then records the video id, which moves the episode to uploaded_private.
+videos.insert (resumable), thumbnails.set and captions.insert (en, "English" by default),
+then records the video id, which moves the episode to uploaded_private. The category, the
+caption language and the default language come from the episode's profile (pipeline.profile).
 """
 import argparse
 import json
@@ -23,9 +24,13 @@ FILES = ("out/final.mp4", "out/thumbnail.jpg", "out/captions.srt")
 
 
 def body(ep: Episode) -> dict:
+    prof = ep.profile()
     return {
         "snippet": {"title": ep.meta("title.txt"), "description": ep.meta("description.md"),
-                    "tags": ep.meta_lines("tags.txt"), "categoryId": "27"},   # Education
+                    "tags": ep.meta_lines("tags.txt"),
+                    "categoryId": prof.category["youtube_category_id"],       # "27" Education by default
+                    "defaultLanguage": prof.language["youtube_default_language"],
+                    "defaultAudioLanguage": prof.language["youtube_default_language"]},
         "status": {"privacyStatus": "private",                              # hard-coded, never a parameter
                    "selfDeclaredMadeForKids": False,
                    "containsSyntheticMedia": ep.uses_synthetic_media()},
@@ -65,9 +70,11 @@ def run(ep: Episode, cfg: Config, live: bool = False, client=None) -> str | None
     ep.link(f"https://youtu.be/{video_id}")
     client.thumbnails().set(
         videoId=video_id, media_body=MediaFileUpload(str(thumb), mimetype="image/jpeg")).execute()
+    lang = ep.profile().language
     client.captions().insert(
         part="snippet",
-        body={"snippet": {"videoId": video_id, "language": "en", "name": "English"}},
+        body={"snippet": {"videoId": video_id, "language": lang["caption_language"],
+                          "name": lang["caption_name"]}},
         media_body=MediaFileUpload(str(srt), mimetype="application/octet-stream")).execute()
     return video_id
 
