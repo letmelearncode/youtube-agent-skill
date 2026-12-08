@@ -1,0 +1,11 @@
+{
+ "total_duration": 10.0,
+ "lead_in": 0.2,
+ "tail_out": 0.4,
+ "segments": [
+  {"id": 1, "scene": "T01_founder", "caption": "Meet the founder who built a factory empire.", "vo": "Meet the founder who built a factory empire.", "start": 0.2, "end": 1.8, "duration": 1.6},
+  {"id": 2, "scene": "T01_founder", "caption": "He waved at his first mill, and the money followed.", "vo": "He waved at his first mill, and the money followed.", "start": 1.8, "end": 4.6, "duration": 2.8},
+  {"id": 3, "scene": "T02_growth", "caption": "Revenue grew every single year.", "vo": "Revenue grew every single year.", "start": 5.6, "end": 7.2, "duration": 1.6},
+  {"id": 4, "scene": "T02_growth", "caption": "₹4,200 crore, up 250 percent in four years.", "vo": "Four thousand two hundred crore, up two hundred and fifty percent in four years.", "start": 7.3, "end": 9.6, "duration": 2.3}
+ ]
+}
