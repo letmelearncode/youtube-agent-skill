@@ -1,0 +1,70 @@
+{
+ "total_duration": 68.0,
+ "lead_in": 0.3,
+ "tail_out": 1.2,
+ "segments": [
+  {
+   "id": 1,
+   "scene": "C01_lineup",
+   "caption": "Here is the full cast: eight characters across builds, skin tones, eras, and outfits.",
+   "vo": "Here is the full cast: eight characters across builds, skin tones, eras, and outfits.",
+   "start": 0.3,
+   "end": 6.5,
+   "duration": 6.2
+  },
+  {
+   "id": 2,
+   "scene": "C01_lineup",
+   "caption": "Every line and fabric shadow uses flat colours from the active theme.",
+   "vo": "Every line and fabric shadow uses flat colours from the active theme.",
+   "start": 6.9,
+   "end": 12.2,
+   "duration": 5.3
+  },
+  {
+   "id": 3,
+   "scene": "C02_poses",
+   "caption": "Next, each character cycles through all fifteen poses, blending smoothly on cue.",
+   "vo": "Next, each character cycles through all fifteen poses, blending smoothly on cue.",
+   "start": 13.0,
+   "end": 22.0,
+   "duration": 9.0
+  },
+  {
+   "id": 4,
+   "scene": "C02_poses",
+   "caption": "From idle and proud to shrug, think, facepalm, sit, type, hold, slump, and run.",
+   "vo": "From idle and proud to shrug, think, facepalm, sit, type, hold, slump, and run.",
+   "start": 22.4,
+   "end": 32.0,
+   "duration": 9.6
+  },
+  {
+   "id": 5,
+   "scene": "C03_expressions",
+   "caption": "Closer in, eyes blink deterministically and brows and mouths shift through nine expressions.",
+   "vo": "Closer in, eyes blink deterministically and brows and mouths shift through nine expressions.",
+   "start": 33.0,
+   "end": 46.5,
+   "duration": 13.5
+  },
+  {
+   "id": 6,
+   "scene": "C04_acting",
+   "caption": "On stage, distance-locked walking keeps each planted foot still on the ground.",
+   "vo": "On stage, distance-locked walking keeps each planted foot still on the ground.",
+   "start": 47.4,
+   "end": 53.5,
+   "duration": 6.1
+  },
+  {
+   "id": 7,
+   "scene": "C04_acting",
+   "caption": "Two-bone IK aims an arm straight at a target while partners greet with a handshake and speak.",
+   "vo": "Two-bone IK aims an arm straight at a target while partners greet with a handshake and speak.",
+   "start": 53.9,
+   "end": 66.8,
+   "duration": 12.9
+  }
+ ]
+}
