@@ -1,9 +1,30 @@
 # Spec: genvideo, a generative AI video style pack and standalone Shorts pipeline (v2)
 
-Status: READY for owner approval (all §12 decisions recorded) · 2026-12-08 · implements the style-pack interface of
+Status: DRAFT, revised after review · 2026-12-08 · the §12 items are proposals until the owner
+confirms each in the owner's own words · implements the style-pack interface of
 `2026-12-08-profiles-spec.md` §4.3 · extends `2026-12-07-content-pipeline-spec.md`
 
 **No engine or pipeline code is written until the owner approves this spec.**
+
+### Revision note (review of 2026-12-08)
+
+The first draft named "Veo 3" without a model tier or rate. It capped spend at $15, but one pass of a
+120 s Short on Veo 3 standard costs about $48, because every clip is billed for its full 8 s. This revision:
+
+1. Names the provider tiers (§2): Veo 3.1 Lite by default and Veo 3.1 Fast for hero beats. Rates
+   come from a dated table in `pack.toml`, and an owner-approved bake-off picks the default (§10
+   phase 3).
+2. Estimates cost on billed seconds, caps the number of AI clips per Short, and shows a worked
+   budget (§8.2).
+3. Generates and reviews a still for every AI beat before any video is paid for (§4, §8.1).
+4. Never spends money in the overnight run: `prepare` there uses cached clips only (§4).
+5. Requests no audio from the provider and always strips clip audio (§2).
+6. Makes the Shorts safe-zone rule a pack setting, so it no longer clashes with motion2d's text kit
+   (§4).
+7. Uses the provider's own person-generation setting, alongside the name blocklist (§9).
+8. Requires the profiles spec to be committed, and amended to scope its AI ban to v1 packs, before
+   phase 1 (§1).
+9. Reopens §12 as proposals.
 
 ## 1. Objective
 
@@ -38,6 +59,10 @@ from all `motion2d` branches):
   defines `pipeline/profile.py` and `packs/<categories|languages|styles>/`, which are not yet
   merged into `main`. Either `profiles-spec` Phase 1 lands first, or Phase 1 here adds the minimal
   `profile.toml` + `pipeline.profile.load()` contract needed to dispatch style packs cleanly.
+  **Before phase 1 starts:** the profiles spec must be committed. It is untracked in the main
+  checkout as of 2026-12-08. Its §8 "Never: … use AI images" must also be amended to apply to v1
+  packs (`documentary`, `motion2d`) only, with `genvideo` as the one named exception. Otherwise this
+  spec contradicts the document it implements.
 - **Quality evals (`feat/quality-evals`):** `pipeline/evals/` (`pipeline/evals/audio.py`,
   `pipeline/evals/visuals.py`, `pipeline/evals/__main__.py`) currently lives on `feat/quality-evals`
   (not yet merged into `main`). Phase 2 `evals` updates integrate once `feat/quality-evals` is
@@ -82,13 +107,37 @@ from all `motion2d` branches):
 1. **Video & image generation behind provider adapters.** Clips (5–8 s, 9:16 native `1080x1920` or
    provider-native portrait e.g. `720x1280` upscaled cleanly without crop/blur bands) are generated
    by a `VideoProvider` protocol under `pipeline/genvideo/providers.py`:
-   - **Veo 3 only for v2 initial build** (Google Gemini/Vertex video generation using the existing
-     `GEMINI_API_KEY` / `<config_dir>/gemini.key` billing — no separate provider key required in
-     `config.py` or `doctor.py`). Additional providers (e.g. `KlingProvider`) are deferred to
-     post-v2/optional.
-   - **Keyframe-first I2V option:** for physics- and continuity-sensitive shots (`waterline_cross_section`
-     and `failure_physics`), generate/inspect a still keyframe first via Gemini image generation,
-     verify it in the look-at-it loop, then animate via Veo 3 I2V (reduces wasted video rerolls).
+   - **Veo 3.1 family for the v2 initial build.** It runs on the existing `GEMINI_API_KEY` /
+     `<config_dir>/gemini.key` billing, so no separate provider key is needed in `config.py` or
+     `doctor.py`. There are two tiers:
+     - **Veo 3.1 Lite** is the default for `i2v` beats.
+     - **Veo 3.1 Fast** is for `hero` beats.
+     - Veo 3.1 standard is not used: it costs about 4x Fast for little gain at Shorts sizes.
+     - Exact model IDs come from the Gemini API docs at build time and are recorded in `pack.toml`.
+   - **Rates live in `pack.toml`, dated.** Example table, from third-party figures for August 2026,
+     at 720p with audio: Lite about $0.05/s, Fast about $0.10/s. These must be re-checked against
+     Google's pricing page when the table is written, and `doctor` warns when `rates_checked` is
+     more than 60 days old.
+   - **The default model is chosen by a bake-off** (§10 phase 3): 5 prompts, one per AI archetype,
+     on Veo 3.1 Lite, Veo 3.1 Fast, Kling 3.0 and Seedance 2.5. Each clip is scored on the §8.1
+     rubric, and the result is cost per usable clip. The bake-off costs real money, so the owner
+     approves the spend first (roughly $10–20).
+   - **Billed seconds, not beat seconds.** A provider bills its full clip length (8 s) even when
+     the beat uses 2 s. The estimator in `schema.py` uses `clip_seconds` from `pack.toml`.
+   - **No provider audio.** genvideo mixes its own foley and bed (§6.2). Request video without
+     audio where the provider allows it (it is cheaper). `assemble.py` always drops the clip's
+     audio stream.
+   - **Later providers.** A `ResellerProvider` replaces the deferred `KlingProvider`. It reaches
+     Kling and Seedance through one dollar-wallet API, with Higgsfield as the first candidate. It
+     is added only after its API terms are checked for commercial use and for how it handles
+     uploads and outputs. Its prepaid wallet is a second hard stop on spend. Subscription sites
+     (OpenArt, the Higgsfield web app) may be used by hand for look development, never by the
+     pipeline.
+   - **Stills first, for every AI beat.** For each `hero` and `i2v` beat, generate a still keyframe
+     with Gemini image generation. The agent reviews every still in the look-at-it loop, and the
+     owner reviews them as a contact sheet. Only approved stills are animated (I2V); `hero` beats
+     may use T2V when the still served only as a composition check. Rejects are thrown away at
+     the price of a still, not a clip.
 2. **Voiceover.** Existing `pipeline/voice/gemini_tts.py` (`MODEL = "gemini-3.8-flash-tts"`,
    `--presentation short`, `en-IN` and `hi-IN`). No ElevenLabs clone needed unless explicitly chosen.
 3. **Assembly & mastering.** `ffmpeg` + `ffprobe` + Pillow (`PIL`, already in `pipeline/requirements.txt`)
@@ -112,8 +161,8 @@ packs/styles/genvideo/                  NEW: v2 generative AI video style pack
 templates/genvideo/                     NEW: starter script.json, credits.md, provenance.json
 pipeline/
   episode.py                            UPDATE: uses_synthetic_media(), format_mode, genvideo voice/media flags
-  config.py                             UPDATE: genvideo cost/reroll caps (no Kling key needed), sfx_dir
-  doctor.py                             UPDATE: check ffmpeg/ffprobe, gemini key (TTS + Veo 3), genvideo pack
+  config.py                             UPDATE: genvideo cost/reroll caps (no second provider key needed), max_ai_clips, sfx_dir
+  doctor.py                             UPDATE: check ffmpeg/ffprobe, gemini key (TTS + Veo 3.1 + keyframes), genvideo pack, rates_checked age
   overnight.py                          UPDATE: dispatch preflight & _plan via profile.style.engine; standalone Shorts
   filmcheck.py                          UPDATE: dispatch items_at/fonts/glyphs to style engine; safe-zone check
   package/ready.py                      UPDATE: mode-aware validation for standalone_short
@@ -129,13 +178,13 @@ pipeline/
     __init__.py
     schema.py                           script.json v2 validation, blocklist lint, cost estimator
     tts_timing.py                       per-line gemini_tts orchestration, tight Shorts gap concat -> narration.m4a + timing.json
-    providers.py                        VideoProvider protocol, Veo3Provider, DryRunProvider (KlingProvider deferred post-v2)
+    providers.py                        VideoProvider protocol, VeoProvider, GeminiStillProvider, DryRunProvider (ResellerProvider deferred)
     qc.py                               ffprobe/Pillow technical checks, frame sampling, bounded reroll controller
     audio_mix.py                        SFX cue placement, tension bed sidechain ducking, 2-pass -13 LUFS loudnorm
     assemble.py                         FFmpeg NLE timeline concat, transitions, HUD/source overlays, SRT/caption burn
     provenance.py                       film/provenance.json & film/credits.md generator, cost_ledger.jsonl
 tests/
-  fixtures/genvideo/                    NEW: tiny synthetic mp4 clips, fake Veo 3 / Gemini JSON responses
+  fixtures/genvideo/                    NEW: tiny synthetic mp4 clips, fake Veo 3.1 / Gemini JSON responses
   test_genvideo_*.py                    NEW: unit & dry-run e2e tests (zero live API calls)
 ```
 
@@ -150,7 +199,31 @@ reference_doc = "packs/styles/genvideo/STYLE.md"
 shorts_max_seconds = 180.0
 target_lufs = -13.0
 true_peak_max = -1.0
+max_ai_clips = 12                 # per Short; the other beats are hud / code-drawn plates
+clip_seconds = 8.0                # billed length of one generated clip
+
+[models]                          # exact IDs from the Gemini API docs at build time
+hero = "veo-3.1-fast"
+i2v = "veo-3.1-lite"
+still = "gemini image model"      # named exactly at build time
+
+[rates]                           # USD per billed second (video) or per image (still)
+rates_checked = "YYYY-MM-DD"      # doctor warns when older than 60 days
+"veo-3.1-fast" = 0.10
+"veo-3.1-lite" = 0.05
+still = 0.04
+
+[safe_zone]                       # Shorts UI zones, as fractions of the 9:16 frame
+top = 0.14
+bottom = 0.30
+right = 0.12
+checked_roles = ["hero", "stat", "hud", "caption"]   # "backdrop" and "tag" are not checked
 ```
+
+The safe-zone rule is a pack setting so that `filmcheck safe` applies each pack's own rule. The
+zones are the same as motion2d's (motion2d spec §6.3). Like motion2d, genvideo exempts section and
+status tags (`role="tag"`) from the top zone, so the Shorts text kit of motion2d spec §6.1 passes
+in both packs.
 
 `GenVideoEngine` implements the exact strict 7-method contract from `profiles-spec` §4.3 (confirmed
 per §12 item 4; no 8th `cues` method is added). `GenVideoEngine` builds `film/sfx_cues.json` and
@@ -160,12 +233,12 @@ per §12 item 4; no 8th `cues` method is added). `GenVideoEngine` builds `film/s
 | Method | `GenVideoEngine` does | Writes |
 | --- | --- | --- |
 | `scaffold(project, title)` | Creates `film/` subdirs (`assets/keyframes/`, `assets/clips/`, `audio/takes/`, `audio/lines/`, `out/probe/`), symlinks `../script.json` -> `film/script.json`, initializes empty `film/provenance.json`, `film/credits.md`, `film/cost_ledger.jsonl` | `film/` |
-| `prepare(project)` | 1. Validates `script.json` (`schema.py`: archetypes, blocklists, cost cap).<br>2. Checks `film/audio/timing.json` exists (raises `EpisodeError` with TTS command if missing).<br>3. Generates/fetches keyframes & 5–8 s AI clips per beat via `providers.py` (cache-keyed by SHA-256 of `(provider, model, prompt, anchor, duration, size)` so unchanged beats never re-bill), logging every call to `cost_ledger.jsonl`.<br>4. Runs `qc.py` technical checks + bounded rerolls (up to `max_rerolls_per_shot`).<br>5. Resolves `sfx_cue` against `timing.json` and builds `film/audio/mix.m4a` (`audio_mix.py`: SFX + ducked tension bed + `-13.0 LUFS` loudnorm).<br>6. Regenerates `film/provenance.json` and `film/credits.md`. | `film/assets/clips/`, `film/assets/keyframes/`, `film/sfx_cues.json`, `film/audio/mix.m4a`, `film/provenance.json`, `film/credits.md`, `film/cost_ledger.jsonl` |
+| `prepare(project)` | 1. Validates `script.json` (`schema.py`: archetypes, blocklists, `max_ai_clips`, cost cap on billed seconds).<br>2. Checks `film/audio/timing.json` exists (raises `EpisodeError` with TTS command if missing).<br>3. **Stills:** generates a keyframe for every `hero`/`i2v` beat, writes the contact sheet `film/out/probe/keyframes.jpg`, and stops with `EpisodeError` ("review the keyframes, then record approval") until `film/keyframes_approved.json` lists the beat (approval is recorded by the agent after its own look plus the owner's word).<br>4. **Clips:** animates approved keyframes only via `providers.py` (cache-keyed by SHA-256 of `(provider, model, prompt, keyframe, duration, size)` so unchanged beats never re-bill), logging every call to `cost_ledger.jsonl`.<br>5. Runs `qc.py` technical checks + bounded rerolls (up to `max_rerolls_per_shot`).<br>**No spend outside an attended step:** with `GENVIDEO_NO_SPEND=1` (set by `overnight.py` and every `--dry-run`), any cache miss raises `EpisodeError` naming the beat instead of calling a provider.<br>6. Resolves `sfx_cue` against `timing.json` and builds `film/audio/mix.m4a` (`audio_mix.py`: SFX + ducked tension bed + `-13.0 LUFS` loudnorm).<br>7. Regenerates `film/provenance.json` and `film/credits.md`. | `film/assets/clips/`, `film/assets/keyframes/`, `film/sfx_cues.json`, `film/audio/mix.m4a`, `film/provenance.json`, `film/credits.md`, `film/cost_ledger.jsonl` |
 | `probe(project, times, size)` | Extracts PNG frames at each timestamp `t` in `times` from the assembled timeline (or matching clip offset before final render) via `ffmpeg -ss <t> -frames:v 1 -vf scale=<size>` | `film/out/probe/tNNNN.NN.png` (`t{t:07.2f}.png`, matching `thumbnail.py` `_probe_path` & `evals`) |
 | `strip(project, t0, t1, n, size)` | Samples `n` evenly spaced frames over `[t0, t1]` and writes a 4-column JPEG contact sheet via `ffmpeg` `tile=4x...` for temporal/physics inspection | `film/out/probe/strip_<t0>_<t1>.jpg` |
 | `render(project, out, size, t0=None, t1=None, audio=None)` | Assembles the NLE timeline over `[t0, t1]` (or full `timing.json` duration): trims/time-fits each 5–8 s clip to its beat window (speed adjustment bounded within `0.85x–1.15x` or seamless crossfade/hold), applies cut/whip transitions, composites HUD overlays (stat cards, source citations, `RECREATION` tags), and muxes `audio` (defaulting to `film/audio/mix.m4a`) at `size` (`1080x1920` default, zero letterbox blur bands) | `out` (e.g. `out/shorts/short1_raw.mp4` or `out/film_raw.mp4`) |
 | `captions(project, out, srt_only=False)` | Builds word/phrase-chunked SRT from `film/audio/timing.json` (respecting `language` pack fonts & Devanagari/Latin glyphs). If `srt_only=True`, writes `out` (`.srt`). Otherwise burns captions inside the safe vertical band (above bottom 30% in 9:16; bottom 26% in 16:9) via `ffmpeg` using `film/fonts/` | `out` (`.srt` or `.mp4`) |
-| `items_at(project, t, size)` | Returns JSON on stdout: `[{id, kind, text, rect: (l, t, r, b), z, role}]` for all active elements at timestamp `t`: the full-frame AI video clip (`role="backdrop"`, skipped by `pipeline.filmcheck.clipped`), plus every active HUD stat card, source tag, `RECREATION` badge, and caption box (`role="hud" | "stat" | "caption"`) | JSON on stdout |
+| `items_at(project, t, size)` | Returns JSON on stdout: `[{id, kind, text, rect: (l, t, r, b), z, role}]` for all active elements at timestamp `t`: the full-frame AI video clip (`role="backdrop"`, skipped by `pipeline.filmcheck.clipped`), plus every active HUD stat card, `RECREATION` badge, caption box, and section/status/source tag (`role="hud" | "stat" | "caption" | "tag"`) | JSON on stdout |
 
 ### Changes to `pipeline/overnight.py` & `pipeline/filmcheck.py`
 
@@ -176,7 +249,8 @@ Currently `pipeline/overnight.py` hardcodes `PREP_TEXTURES` (`cork.png`, `night.
 1. `overnight.py` resolves `profile = pipeline.profile.load(ep)` (falling back to `documentary` when
    `profile.toml` is absent).
 2. `preflight(ep, cfg)` in `overnight.py` stays style-aware **without** adding a new method to the
-   7-method `engine.py` contract of `profiles-spec` §4.3: for `documentary` it keeps the existing
+   7-method `engine.py` contract of `profiles-spec` §4.3, and it exports `GENVIDEO_NO_SPEND=1`
+   for every step, so the overnight run can never call a paid provider. For `documentary` it keeps the existing
    `PREP_TEXTURES` + `photos.json` check; for `genvideo` it verifies `film/script.json`,
    `film/audio/timing.json`, and `film/audio/narration.m4a` (or checks a `pack.toml` declared
    `preflight_files` list), failing with the exact fix command if absent.
@@ -185,8 +259,10 @@ Currently `pipeline/overnight.py` hardcodes `PREP_TEXTURES` (`cork.png`, `night.
    For `ep.format_mode == "standalone_short"`, `_plan` executes the standalone 9:16 Shorts flow
    directly without requiring 16:9 `out/final.mp4` or `out/thumbnail.jpg` (see §7).
 4. `pipeline/filmcheck.py`: `fonts`, `glyphs`, and `frames` dispatch on `profile.style`; `frames`
-   queries `engine.items_at(project, t, size)` and adds a `safe` check verifying no `role != "backdrop"`
-   item overlaps the 9:16 Shorts UI safe zones (top 14%, bottom 30%, right 12%).
+   queries `engine.items_at(project, t, size)` and adds a `safe` check. The zones and the roles
+   checked come from the pack's `[safe_zone]` table, not from `filmcheck`. For genvideo that means
+   no `hero`, `stat`, `hud` or `caption` item in the top 14%, bottom 30% or right 12%. `tag` items
+   may sit in the top zone, the same rule as motion2d (motion2d spec §6.1 and §6.3).
 
 ## 5. Script & beat schema extensions (`script.json`)
 
@@ -234,7 +310,7 @@ remain valid without any new keys.
 | `duration_hint_s` | `float` | Yes | Target clip duration (`2.0 <= d <= 8.0` s); matched to TTS line duration (`<= 8.0 s` per single AI clip, split or chained if narration line > 8 s) |
 | `continuity_anchor` | `dict` | No | `{"anchor_id": str, "mode": "i2v_first_frame" \| "ref_image" \| "seed_lock", "prev_line_id": int \| null, "seed": int \| null}` |
 | `sfx_cue` | `list[dict] \| dict` | No | `{"cue": str, "at": "start" \| "mid" \| "end" \| "word:<w>" \| float, "gain_db": float}` |
-| `provider_tier` | `str` | No | `"hero"` (Veo 3 T2V), `"i2v"` (keyframe-first Veo 3 I2V), or `"hud"` (local Pillow/FFmpeg render, $0 API cost) |
+| `provider_tier` | `str` | No (default `"i2v"`) | `"hero"` (approved still, then Veo 3.1 Fast I2V, or T2V), `"i2v"` (approved still, then Veo 3.1 Lite I2V), or `"hud"` (local Pillow/FFmpeg or code-drawn plate, $0 API cost). At most `max_ai_clips` beats per Short may be `hero` or `i2v` |
 
 ## 6. Audio & SFX pipeline (`gemini-3.8-flash-tts`, SFX, `-13 LUFS`)
 
@@ -354,7 +430,11 @@ long-form YouTube video. **`format_mode` (`"long_form"` | `"standalone_short"`, 
        safe-zone check: top 14%, bottom 30%, right 12% clear of `role != "backdrop"` items, and WCAG
        `contrast_ratio >= 4.5` on HUD cards).
 
-2. **Stage B: Vision Look-at-it Loop (contact strips + `VISUAL_RUBRIC` variant)**
+2. **Stage B: Vision Look-at-it Loop (keyframes first, then contact strips + `VISUAL_RUBRIC` variant)**
+   - **Before any clip is paid for**, every keyframe still is scored on criteria 1–5 below. The
+     agent rejects and regenerates any still scoring `<= 2` (this counts against the still budget,
+     not the clip rerolls). The owner then approves the keyframe contact sheet; this is a
+     pre-Gate-2 look, not a gate. Approval is written to `film/keyframes_approved.json`.
    - For every generated clip, `engine.strip(project, clip_t0, clip_t1, n=4, size="540x960")`
      renders a 4-frame contact sheet (`t0+0.25s`, `33%`, `66%`, `t1-0.25s`).
    - Both the agent (during `scene_built` look-at-it) and `evals/visuals.py` (`VISUAL_RUBRIC`
@@ -374,20 +454,34 @@ To prevent runaway AI video spend during unattended or overnight runs:
   - `genvideo_max_rerolls_per_shot` (int, default `2` -> at most 3 total generations per beat)
   - `genvideo_max_episode_cost_usd` (float, default `15.0` -> hard ceiling per episode)
   - `genvideo_dry_run_default` (bool, optional safety switch)
-- **Pre-flight cost check:** before generating any clip in `prepare()`, sum estimated cost of all
-  cache-missed beats (`cost_usd` from provider rate table). If `spent_so_far + estimated > max_episode_cost_usd`,
+  - `max_ai_clips` (pack setting, default `12` per Short; `schema.py` refuses a script with more)
+- **Pre-flight cost check:** before generating any still or clip in `prepare()`, sum the estimated
+  cost of every cache-missed beat. Each clip costs `clip_seconds × rate[model]`, because providers
+  bill the full clip even when the beat is shorter. Each still costs `rate.still`, and the
+  vision-rubric model calls are counted too. If `spent_so_far + estimated > max_episode_cost_usd`,
   abort cleanly with `EpisodeError` naming the budget shortfall before making any API call.
 - **Per-shot fallback ladder on exhausted rerolls (after `max_rerolls_per_shot` failures):**
-  1. **Attempt 1:** primary Veo 3 tier (T2V or keyframe-first I2V as specified).
-  2. **Attempt 2 (reroll 1):** refine negative constraints / tighten motion prompt, or switch T2V ->
-     keyframe-first I2V (generate still -> inspect still -> animate via Veo 3).
-  3. **Attempt 3 (reroll 2) or fallback:** tighten keyframe-first I2V or fall back to deterministic
+  1. **Attempt 1:** the beat's tier (Veo 3.1 Lite for `i2v`, Veo 3.1 Fast for `hero`) from its
+     approved keyframe.
+  2. **Attempt 2 (reroll 1):** refine negative constraints and tighten the motion prompt on the
+     same keyframe. An `i2v` beat may move up to Fast.
+  3. **Attempt 3 (reroll 2) or fallback:** a new keyframe (re-approved) or fall back to deterministic
      `hud_stat_card` / `archival_recreation` plate; if a hero beat still fails, halt `prepare()` with
      `EpisodeError` naming the failed `line_id`, failure reason, and `cost_usd` spent so far. **Never**
      ship an unverified clip or infinite-loop retries.
 - **Cost ledger (`film/cost_ledger.jsonl`):** append-only JSONL recording every provider call
   (`ts`, `line_id`, `attempt`, `provider`, `model`, `duration_s`, `cost_usd`, `cache_hit`, `qc_pass`),
   surfaced in `python -m pipeline.episode status <slug>`.
+- **Worked budget (120 s Short, rates from the example table in §2):** 10 AI beats (7 `i2v`,
+  3 `hero`) and the rest `hud` or code-drawn plates.
+  - Stills: 10 × $0.04 = $0.40, plus about 5 regenerated stills = $0.20.
+  - Clips: 7 × 8 s × $0.05 = $2.80, plus 3 × 8 s × $0.10 = $2.40, for $5.20 per pass.
+  - Rerolls on half the beats add about $2.60.
+  - Total about $8.40 against the $15 cap.
+
+  For comparison, the first draft's "Veo 3" at the standard $0.40/s would cost about $48 for one
+  pass of 15 clips. That is why the tiers and `max_ai_clips` exist. The real cost per usable clip
+  is logged and reviewed after the first three episodes.
 
 ## 9. Synthetic media disclosure, provenance & safety
 
@@ -413,6 +507,13 @@ To prevent runaway AI video spend during unattended or overnight runs:
 4. **Hard safety boundaries:**
    - **Never** depict real, identifiable people (living or dead) in generated imagery or video.
      `schema.py` blocks named-person prompts and `evals`/`qc` rejects identifiable human likenesses.
+     A name list alone is weak, so providers are also called with their own person-generation
+     setting. For Veo that is `personGeneration`: `dont_allow` by default, with `allow_adult` only
+     for a beat whose `visual_prompt` needs generic, unnamed people (crowds, workers). Most
+     archetypes (cross-sections, tabletop, failure physics) need no people at all.
+   - **Disclosure for TTS-only episodes.** Under item 1, a `documentary` episode with `voice =
+     "gemini_tts"` is now uploaded with `containsSyntheticMedia = True`. This is the conservative
+     choice, but it changes existing documentary output, so the owner confirms it (§12 item 7).
    - **Never** present AI-generated video as real archival/news footage; visual style must stay
      clearly illustrative/explanatory (`waterline_cross_section`, `tabletop_analogy`,
      `failure_physics` diagrams) and carry `containsSyntheticMedia = True`.
@@ -449,14 +550,25 @@ tests unchanged.
      and `evals`.
 
 3. **Phase 3 — Provider adapter, QC & bounded reroll loop.**
-   - `pipeline/genvideo/providers.py` (`Veo3Provider` using existing `GEMINI_API_KEY` / `gemini.key`,
-     `DryRunProvider`, cache hashing; `KlingProvider` deferred post-v2), `qc.py` (technical checks +
-     contact-strip generation + bounded reroll / budget cap enforcement + `cost_ledger.jsonl`).
+   - **Entry: provider bake-off (paid; the owner approves the spend first, roughly $10–20).**
+     - 5 prompts, one per AI archetype, at 9:16, each run on Veo 3.1 Lite, Veo 3.1 Fast, Kling 3.0
+       and Seedance 2.5. Kling and Seedance go through a reseller trial if needed.
+     - Each clip is scored on the §8.1 rubric, giving cost per usable clip, written to
+       `packs/styles/genvideo/reference/bakeoff.md`.
+     - The winner becomes `[models]` in `pack.toml`. If a non-Veo model wins clearly, the owner
+       decides whether `ResellerProvider` moves into v2.
+   - `pipeline/genvideo/providers.py` (`VeoProvider` for the Veo 3.1 tiers using existing
+     `GEMINI_API_KEY` / `gemini.key`, `GeminiStillProvider` for keyframes, `DryRunProvider`, cache
+     hashing, `GENVIDEO_NO_SPEND`, no-audio requests, `personGeneration`; `ResellerProvider`
+     deferred post-v2), `qc.py` (technical checks + keyframe and contact-strip generation + bounded
+     reroll / budget cap enforcement + `cost_ledger.jsonl`).
    - `pipeline/config.py` & `pipeline/doctor.py` checks for `gemini.key`, caps (`$15.00` / `2`
-     rerolls), and `genvideo` pack (no Kling key required).
+     rerolls), the `genvideo` pack, and the age of `rates_checked`.
    - Skills updates: `skills/yt-week/SKILL.md`, `skills/yt-shorts/SKILL.md`, `skills/yt-script/SKILL.md`
      for `genvideo` and standalone 180 s Shorts.
-   - **Exit:** dry-run + mocked-provider suite passes 100%; budget/reroll exhaustion tests pass.
+   - **Exit:** dry-run + mocked-provider suite passes 100%; budget/reroll exhaustion tests pass;
+     a test proves `overnight.py` raises on a cache miss and never calls a provider; a test proves
+     no clip is generated for a beat missing from `keyframes_approved.json`.
 
 4. **Phase 4 — Reference episode & owner review.**
    - Produce one real 60–120 s `standalone_short` reference episode (`style = "genvideo"`) in either
@@ -468,7 +580,7 @@ tests unchanged.
 
 ### TDD test plan (strictly zero live API calls in `pytest`)
 
-All external HTTP/SDK calls (Gemini TTS, Veo 3, YouTube Data API) are faked or run via
+All external HTTP/SDK calls (Gemini TTS, Gemini image, Veo 3.1, YouTube Data API) are faked or run via
 `DryRunProvider` and local fixture files in `tests/fixtures/genvideo/`.
 
 - **Schema & safety (`tests/test_genvideo_schema.py`):** validates `shot_archetype`, `duration_hint_s`
@@ -499,8 +611,14 @@ All external HTTP/SDK calls (Gemini TTS, Veo 3, YouTube Data API) are faked or r
   (`tNNNN.NN.png`), 4-column `strip`, `items_at` backdrop vs HUD roles, and 9:16 safe-zone enforcement.
 - **Cost caps & bounded rerolls (`tests/test_genvideo_qc.py`):** uses a stub provider that returns
   corrupt/bad-aspect/flag-failed clips to verify `prepare()` stops cleanly at `max_rerolls_per_shot`,
-  enforces `max_episode_cost_usd` before billing, hits cache on retry of unchanged prompts, and logs
-  every call to `cost_ledger.jsonl`.
+  enforces `max_episode_cost_usd` before billing (estimated on `clip_seconds`, not beat length),
+  refuses a script over `max_ai_clips`, generates no clip without an approved keyframe, raises on
+  a cache miss under `GENVIDEO_NO_SPEND=1`, hits cache on retry of unchanged prompts, requests no
+  provider audio and drops any clip audio, and logs every call (stills and rubric calls included)
+  to `cost_ledger.jsonl`.
+- **Safe zones per pack (`tests/test_filmcheck.py`):** the same `items_at` output with a `tag` in the
+  top 14% passes under both the genvideo and the motion2d `[safe_zone]` settings, and a `stat` there
+  fails under both.
 
 ## 11. Boundaries
 
@@ -510,27 +628,40 @@ All external HTTP/SDK calls (Gemini TTS, Veo 3, YouTube Data API) are faked or r
   episodes; stop at all three human gates.
 - **Ask first:** promoting `genvideo` from `experimental` to `stable` (owner only); adding new paid
   providers or raising `genvideo_max_episode_cost_usd`; changing the 7-method `profiles-spec` §4.3
-  interface (e.g. adding `cues()`); publishing or scheduling any upload.
+  interface (e.g. adding `cues()`); publishing or scheduling any upload; spending on the provider
+  bake-off; animating keyframes the owner has not seen.
 - **Never:** commit API keys or tokens; run live video-gen APIs inside `pytest`; generate likenesses
   of real identifiable people; depict AI clips as real news/archival footage; let an unattended
-  reroll loop exceed `max_rerolls_per_shot` or `max_episode_cost_usd`.
+  reroll loop exceed `max_rerolls_per_shot` or `max_episode_cost_usd`; call a paid provider from
+  `overnight.py` or any `--dry-run`; keep a provider's audio track in the mix.
 
-## 12. Owner decisions (resolved)
+## 12. Owner decisions (proposed: each needs the owner's own words before it counts)
 
-1. **Primary video provider & I2V strategy — Decided:** **Veo 3 only** for the v2 initial build
-   (single `GEMINI_API_KEY` / `<config_dir>/gemini.key` billing; no Kling key required in
-   `config.py` or `doctor.py`). Keyframe-first I2V is available for `waterline_cross_section` and
-   `failure_physics` shots. `KlingProvider` is deferred as an optional post-v2 extension.
-2. **Per-episode cost ceiling — Decided:** `$15.00` USD (`genvideo_max_episode_cost_usd = 15.0`) and
-   `2` rerolls per shot (`genvideo_max_rerolls_per_shot = 2`).
-3. **Channel & upload structure for standalone Shorts — Decided:** **Same channel**
+The first draft listed these as "Decided". An agent may propose them, but only the owner can decide
+them. Each item below is a recommendation until the owner confirms it.
+
+1. **Video provider: recommended:** the Veo 3.1 family for the v2 initial build. That is one
+   `GEMINI_API_KEY` / `<config_dir>/gemini.key` billing, Lite for `i2v` beats and Fast for `hero`
+   beats, with keyframes made by Gemini image generation and reviewed before animation. The
+   phase 3 bake-off confirms or changes the default. `ResellerProvider` (Kling and Seedance through
+   one wallet API, Higgsfield first) is deferred post-v2.
+2. **Per-episode cost ceiling: recommended:** `$15.00` USD (`genvideo_max_episode_cost_usd = 15.0`),
+   `2` rerolls per shot (`genvideo_max_rerolls_per_shot = 2`), and `max_ai_clips = 12` per Short.
+   The worked budget in §8.2 comes to about $8.40 for a 120 s Short. The cap does not fit Veo 3.1
+   standard, which is not used.
+3. **Channel & upload structure for standalone Shorts: recommended:** **Same channel**
    (`youtube_category_id = "27"`, shared OAuth token and `api_audited` setting).
-4. **7-method vs 8-method engine interface (`cues`) — Decided:** Keep the strict **7-method**
-   `profiles-spec` §4.3 interface (`scaffold`, `prepare`, `probe`, `strip`, `render`, `captions`,
-   `items_at`). Fold SFX cue extraction and audio mixing idempotently into `prepare(project)`,
-   avoiding an 8th method.
-5. **Loudness target — Decided:** **`-13.0 LUFS` / `-1.0 dBTP`** for `genvideo` Shorts, while
+4. **7-method vs 8-method engine interface (`cues`): recommended:** Keep the strict **7-method**
+   `profiles-spec` §4.3 interface and fold SFX cue extraction and audio mixing idempotently into
+   `prepare(project)`. **This also answers motion2d spec §13 Q1:** if the owner confirms it here,
+   motion2d phase 4 folds its `cues` step into `prepare` as well, so the two packs agree.
+5. **Loudness target: recommended:** **`-13.0 LUFS` / `-1.0 dBTP`** for `genvideo` Shorts, while
    keeping **`-14.0 LUFS`** unchanged for `documentary` and `motion2d`.
-6. **Reference episode language & reviewer — Decided:** Either **`en-IN`** or **`hi-IN` (Hinglish)**
+6. **Reference episode language & reviewer: recommended:** Either **`en-IN`** or **`hi-IN` (Hinglish)**
    is supported; language selection happens at `episode new` creation time, with owner review at
-   Gates 1 and 3.
+   Gates 1, 2 and 3 (and of the keyframe contact sheet before animation).
+7. **Disclosure for TTS-only documentaries: recommended:** mark any episode with `voice =
+   "gemini_tts"` as `containsSyntheticMedia = True` (§9 item 4). This changes documentary output,
+   so it needs the owner's yes.
+8. **Bake-off spend: recommended:** approve about $10–20 at the start of phase 3 for the provider
+   bake-off (§10).
