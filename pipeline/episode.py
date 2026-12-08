@@ -45,7 +45,9 @@ STATES: tuple[str, ...] = (
     "analysed",
 )
 GATES = {"script_approved": 1, "look_approved": 2, "final_approved": 3}
-VOICES = ("owner", "clone")
+VOICES = ("owner", "clone", "gemini_tts")
+FORMAT_MODES = ("long_form", "standalone_short")   # genvideo spec §7.2; absent in state.json = long_form
+AI_PROVENANCE_KINDS = ("ai_video", "ai_image", "ai_tts")
 SUBDIRS = ("film", "raw", "out/shorts", "meta", "reports")
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -102,8 +104,11 @@ class Episode:
     @classmethod
     def create(cls, cfg: Config, slug: str, pipeline: str = "A",
                when: date | None = None, category: str | None = None,
-               language: str | None = None, style: str | None = None) -> "Episode":
+               language: str | None = None, style: str | None = None,
+               format_mode: str = "long_form") -> "Episode":
         from pipeline import profile
+        if format_mode not in FORMAT_MODES:
+            raise EpisodeError(f"format mode must be one of {FORMAT_MODES}, got {format_mode!r}")
         if not _SLUG_RE.match(slug):
             raise EpisodeError(f"invalid slug {slug!r}: use lowercase letters, digits and hyphens")
         iso = (when or date.today()).isocalendar()
@@ -131,6 +136,8 @@ class Episode:
             "look": None, "video_id": None, "published_at": None, "created": now,
             "history": [{"state": "proposed", "at": now}], "approvals": {}, "errors": [],
         })
+        if format_mode != "long_form":
+            ep._d["format_mode"] = format_mode        # long-form episodes keep their state.json unchanged
         ep._save()
         profile.write(folder, **choice)
         return ep
@@ -329,8 +336,32 @@ class Episode:
     def meta_lines(self, name: str) -> list[str]:
         return [ln.strip() for ln in self.meta(name).splitlines() if ln.strip()]
 
+    @property
+    def format_mode(self) -> str:
+        return self._d.get("format_mode", "long_form")
+
+    @property
+    def standalone_short(self) -> bool:
+        return self.format_mode == "standalone_short"
+
     def uses_synthetic_media(self) -> bool:
-        return self.voice == "clone"
+        """True when YouTube's altered-or-synthetic disclosure applies (genvideo spec §9 item 1):
+        a cloned or Gemini TTS voice, the genvideo style, or an AI entry in film/provenance.json."""
+        if self.voice in ("clone", "gemini_tts"):
+            return True
+        try:
+            if self.profile().style.name == "genvideo":
+                return True
+        except EpisodeError:
+            pass
+        path = self._folder / "film" / "provenance.json"
+        try:
+            doc = json.loads(path.read_text()) if path.is_file() else {}
+        except (OSError, ValueError):
+            return True        # unreadable provenance: disclose rather than guess
+        entries = doc.get("assets", doc) if isinstance(doc, dict) else doc
+        return isinstance(entries, list) and any(
+            isinstance(e, dict) and e.get("kind") in AI_PROVENANCE_KINDS for e in entries)
 
 
 # -- CLI --------------------------------------------------------------------
@@ -338,7 +369,8 @@ def _describe(ep: Episode) -> str:
     d = ep._d
     lines = [
         f"{ep.folder.name}: {ep.state}",
-        f"  voice: {ep.voice}  look: {ep.look or '-'}  video_id: {ep.video_id or '-'}",
+        f"  voice: {ep.voice}  look: {ep.look or '-'}  video_id: {ep.video_id or '-'}"
+        + (f"  format: {ep.format_mode}" if ep.standalone_short else ""),
         f"  approvals: {', '.join(sorted(d['approvals'])) or '-'}",
     ]
     try:
@@ -358,9 +390,11 @@ def _run(args: argparse.Namespace) -> None:
     cmd = args.cmd
     if cmd == "new":
         ep = Episode.create(cfg, args.slug, pipeline=args.pipeline, category=args.category,
-                            language=args.language, style=args.style)
+                            language=args.language, style=args.style, format_mode=args.mode)
         print(ep.folder)
         print(f"  profile: {ep.profile().describe()}")
+        if ep.standalone_short:
+            print("  format: standalone_short (a 9:16 Short with no long-form video)")
     elif cmd == "list":
         if cfg.episodes_dir.is_dir():
             for f in sorted(cfg.episodes_dir.iterdir()):
@@ -402,6 +436,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", help="path to config.toml")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new"); p.add_argument("slug"); p.add_argument("--pipeline", default="A")
+    p.add_argument("--mode", choices=FORMAT_MODES, default="long_form",
+                   help="standalone_short: a 15-180 s 9:16 episode with no long-form video (genvideo spec §7.2)")
     for q in (p, prof := sub.add_parser("profile")):
         q.add_argument("--category"); q.add_argument("--language"); q.add_argument("--style")
     prof.add_argument("slug")

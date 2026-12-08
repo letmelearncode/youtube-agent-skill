@@ -39,7 +39,7 @@ def packs(tmp_path, monkeypatch):
     ones (hi-IN, science), used by every reader."""
     root = tmp_path / "packs"
     shutil.copytree(REPO_ROOT / "packs", root, ignore=shutil.ignore_patterns("data", "fonts"))
-    (root / "languages" / "hi-IN").mkdir()
+    (root / "languages" / "hi-IN").mkdir(exist_ok=True)
     (root / "languages" / "hi-IN" / "pack.toml").write_text(HI_IN)
     (root / "categories" / "science").mkdir()
     (root / "categories" / "science" / "pack.toml").write_text(SCIENCE)

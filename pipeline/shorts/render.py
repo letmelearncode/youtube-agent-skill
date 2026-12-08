@@ -1,10 +1,10 @@
 """Vertical 9:16 Shorts cut from an episode's finished film.
 
 Reads meta/shorts.json, a list of {"t0": s, "t1": s, "hook": text} written by
-/yt-shorts. Every span must be 15-60 s long and lie inside the film
+/yt-shorts. Every span must be 15-180 s long and lie inside the film
 (0 <= t0 < t1 <= film/audio/timing.json "total_duration"); all spans are
-validated before anything renders. Each Short is rendered with the plugin's
-render.py (1080x1920) to out/shorts/shortN_raw.mp4, then one ffmpeg pass overlays
+validated before anything renders. Each Short is rendered by the style's
+engine (1080x1920) to out/shorts/shortN_raw.mp4, then one ffmpeg pass overlays
 the hook card (a Pillow-drawn PNG, no drawtext needed) centred for the first 2 s and writes out/shorts/shortN.mp4.
 Finished Shorts are recorded in state.json progress ("short1", ...), so a
 re-run resumes.
@@ -33,7 +33,7 @@ from pipeline.film import Runner, default_runner
 # Set from the spike, see docs/specs/notes/shorts-spike.md.
 MODE = "native"
 
-MIN_LEN, MAX_LEN = 15.0, 60.0
+MIN_LEN, MAX_LEN = 15.0, 180.0   # YouTube's 3-minute Shorts limit (genvideo spec §7.1)
 EPS = 1e-6  # float slack: 16.4 - 1.4 is 14.999999999999998, not 15
 HOOK_SECONDS = 2.0
 FALLBACK_FONT = Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")
