@@ -7,7 +7,9 @@ plugin's engine), with the plain-Python parts here so they are tested in the pip
   Burned captions run in their own process and never load scene.py, so a font role patched in
   scene.py does not reach them; the rupee sign came out as a box that way (2026-W50).
 - frames: on a vertical (Shorts) render, no card, chart or headline runs off the left or right
-  edge while the camera is settled. Wide boards rendered at 9:16 clipped exactly that way.
+  edge while the camera is settled. Wide boards rendered at 9:16 clipped exactly that way. The
+  check asks the episode's style engine for the items on screen (`items_at`, one JSON line per
+  sampled moment) and judges them here, so any style gets the same check.
 
     python -m pipeline.filmcheck glyphs --episode <slug>
     python -m pipeline.filmcheck frames --episode <slug>      # the spans in meta/shorts.json, 9:16
@@ -22,6 +24,7 @@ Each prints one line per problem and exits 1 when there is any, 0 when clean, 2 
 import argparse
 import ast
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -124,6 +127,46 @@ def clipped(item: tuple, view: tuple, tolerance: float = H_TOLERANCE,
     return {side: f for side, f in over.items() if f > tolerance}
 
 
+FRAME_STEP = 0.25      # seconds between sampled moments in a Short's span
+
+
+def sample_times(spans: list[dict], step: float = FRAME_STEP) -> list[tuple[int, float]]:
+    """(short number, t) for every sampled moment of every span, t0 to t1 inclusive."""
+    out = []
+    for n, span in enumerate(spans, 1):
+        t0, t1 = float(span["t0"]), float(span["t1"])
+        k = 0
+        while t0 + k * step <= t1 + 1e-9:
+            out.append((n, round(t0 + k * step, 3)))
+            k += 1
+    return out
+
+
+def frame_problems(samples: list[tuple[int, float]], moments: list[dict]) -> list[str]:
+    """One FAIL line per clipped item and Short, at its worst moment, from items_at's JSON lines.
+
+    Moments while the camera moves are skipped, and so are backdrops and items with no rectangle."""
+    by_t = {round(float(m["t"]), 3): m for m in moments}
+    found: dict = {}
+    for n, t in samples:
+        m = by_t.get(round(t, 3))
+        if m is None or not m.get("settled"):
+            continue
+        for item in m.get("items", []):
+            if item.get("role") == "backdrop" or not item.get("rect"):
+                continue
+            sides = clipped(tuple(item["rect"]), tuple(m["view"]))
+            if not sides:
+                continue
+            what = f"{item.get('kind', 'item')} {str(item.get('text') or '')[:40]!r}".strip()
+            key = (n, what)
+            worst = max(sides.values())
+            if key not in found or worst > found[key][1]:
+                found[key] = (t, worst, "/".join(sorted(sides)))
+    return [f"FAIL short {n} at {t:.2f}s: {what} runs off the {sides} edge by {worst:.0%} of its width"
+            for (n, what), (t, worst, sides) in sorted(found.items(), key=lambda kv: (kv[0][0], kv[1][0]))]
+
+
 # ---------------------------------------------------------------- running the tools
 def tool_cmd(cfg: Config, tool: str, project: Path, *args: str) -> list[str]:
     """The command that runs tools/film/<tool> in the cinematic venv against film/."""
@@ -153,7 +196,36 @@ def _run(cmd: list[str]) -> int:
     return subprocess.run(cmd).returncode
 
 
-def main(argv: list[str] | None = None, run=_run) -> int:
+def _capture(cmd: list[str]) -> tuple[int, str]:
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+    return proc.returncode, proc.stdout
+
+
+def frames(ep, cfg: Config, size: str, capture=_capture) -> int:
+    """The frames check through the episode's style engine; prints the result, returns the exit code."""
+    from pipeline import profile
+    spans_path = ep.folder.resolve() / "meta" / "shorts.json"
+    if not spans_path.is_file():
+        print(f"no {spans_path}: write the Shorts spans first (/yt-shorts)")
+        return 2
+    spans = json.loads(spans_path.read_text())
+    samples = sample_times(spans)
+    engine = profile.load(ep).engine(cfg)
+    [(_, cmd)] = engine.items_at(ep.folder.resolve() / "film", [t for _, t in samples], size)
+    code, out = capture(cmd)
+    if code != 0:
+        print(f"items_at failed (exit {code}): {shlex.join(cmd)}")
+        return 2
+    moments = [json.loads(line) for line in out.splitlines() if line.strip().startswith("{")]
+    problems = frame_problems(samples, moments)
+    for line in problems:
+        print(line)
+    if not problems:
+        print(f"ok   {len(spans)} Short span(s) at {size}: nothing clipped while the camera is settled")
+    return 1 if problems else 0
+
+
+def main(argv: list[str] | None = None, run=_run, capture=_capture) -> int:
     ap = argparse.ArgumentParser(prog="python -m pipeline.filmcheck", description=__doc__.split("\n")[0])
     ap.add_argument("check", choices=("glyphs", "frames", "fonts"))
     ap.add_argument("--episode", required=True)
@@ -177,12 +249,8 @@ def main(argv: list[str] | None = None, run=_run) -> int:
                 print(f"language pack fonts: {', '.join(copied)}")
             cmd = tool_cmd(cfg, "export_fonts.py", film)
         else:
-            spans = ep.folder.resolve() / "meta" / "shorts.json"
-            if not spans.is_file():
-                print(f"no {spans}: write the Shorts spans first (/yt-shorts)")
-                return 2
-            cmd = tool_cmd(cfg, "check_frames.py", film, "--spans", str(spans), "--size", args.size)
-    except (FileNotFoundError, EpisodeError) as e:
+            return frames(ep, cfg, args.size, capture)
+    except (FileNotFoundError, EpisodeError, ValueError) as e:
         print(e)
         return 2
     return run(cmd)
