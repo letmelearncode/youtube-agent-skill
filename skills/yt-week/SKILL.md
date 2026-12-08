@@ -316,7 +316,7 @@ Formats the code reads:
   credits.
 - `meta/chapters.txt`: lines like `0:00 Title`; first at `0:00`, at least three, each at least 10 s.
 - `meta/shorts.json`: `[{"t0": 41.0, "t1": 72.5, "hook": "three-word card"}, ...]`, three Shorts,
-  each 15 to 60 s, inside `0` and the film's total length (`film/audio/timing.json`
+  each 15 to 180 s (cut-downs of a long video: aim for 20-55 s, as /yt-shorts says), inside `0` and the film's total length (`film/audio/timing.json`
   `total_duration`). `hook` is the on-screen card for the first 2 seconds, not narration.
 
 **/yt-shorts here (R13):** pick spans that open on a complete thought and end on a line. Shorts

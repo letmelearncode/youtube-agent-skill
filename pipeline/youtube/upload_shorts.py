@@ -15,6 +15,12 @@ are recorded in meta/shorts_uploaded.json as each one finishes, and a re-run ski
 so a failure part-way never uploads a Short twice. --live has the same rule as the main
 upload: refused until api_audited = true. The related-video link of a Short is set in
 Studio by hand: the API has no field for it.
+
+A standalone Short (format_mode "standalone_short", genvideo spec §7.2) has no main video: --live
+needs the episode at ready_to_upload with pipeline.package.ready passing, uploads the Short with no
+video id needed (unless a description still asks for "{video_url}"), adds out/captions.srt as its
+caption track when there is one, and links the episode to the Short (ready_to_upload ->
+uploaded_private).
 """
 import argparse
 import json
@@ -105,7 +111,17 @@ def run(ep: Episode, cfg: Config, live: bool = False, client=None) -> list[dict]
     if cfg.api_audited is not True:
         raise EpisodeError("upload the Shorts by hand in Studio until the audit is approved "
                            "(set api_audited = true in config.toml once it is)")
-    if not ep.video_id:
+    wants_link = any("{video_url}" in s["description"] for s in spec)
+    if ep.standalone_short:
+        from pipeline.package import ready
+        if ep.state != "ready_to_upload":
+            raise EpisodeError(f"{ep.folder.name} is {ep.state}; a standalone Short uploads from ready_to_upload")
+        found = ready.validate(ep)
+        if found:
+            raise EpisodeError("not ready to upload:\n  " + "\n  ".join(found))
+        if wants_link and not ep.video_id:
+            raise EpisodeError('a standalone Short has no main video: remove "{video_url}" from its description')
+    elif not ep.video_id:
         raise EpisodeError("upload the main video first: the Shorts link to it "
                            f"({ep.folder.name} has no video id)")
 
@@ -128,7 +144,24 @@ def run(ep: Episode, cfg: Config, live: bool = False, client=None) -> list[dict]
         done.append({"file": s["file"], "video_id": response["id"], "title": s["title"]})
         # Record each one as it lands, so a failure on the next never re-uploads this one.
         (ep.folder / DONE).write_text(json.dumps(done, indent=2, ensure_ascii=False) + "\n")
+    if ep.standalone_short and done and ep.state == "ready_to_upload":
+        # Link first: the Short exists now, so a caption failure must not lead to a second upload.
+        ep.link(f"https://youtu.be/{done[0]['video_id']}")
+        _standalone_captions(ep, client, done[0]["video_id"])
     return done
+
+
+def _standalone_captions(ep: Episode, client, video_id: str) -> None:
+    """out/captions.srt as the standalone Short's caption track, when there is one."""
+    srt = ep.folder / "out" / "captions.srt"
+    if not srt.is_file():
+        return
+    from googleapiclient.http import MediaFileUpload
+    lang = ep.profile().language
+    client.captions().insert(
+        part="snippet", media_body=MediaFileUpload(str(srt), mimetype="application/octet-stream"),
+        body={"snippet": {"videoId": video_id, "language": lang["caption_language"],
+                          "name": lang["caption_name"]}}).execute()
 
 
 def main(argv: list[str] | None = None) -> int:

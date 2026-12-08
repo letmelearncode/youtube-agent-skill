@@ -91,6 +91,8 @@ def _gather(ep: Episode, client) -> tuple[list[tuple[float, float]], float, Path
     if len(rows) < MIN_POINTS:
         return None
     final = ep.folder / "out" / "final.mp4"
+    if ep.standalone_short:
+        final = ep.folder / "out" / "shorts" / "short1.mp4"     # a standalone Short has no final.mp4
     secs = duration(final)
     if secs is None:
         raise EpisodeError(f"cannot read duration of {final} (missing file or ffprobe failed); "
