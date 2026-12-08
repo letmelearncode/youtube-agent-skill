@@ -25,8 +25,8 @@ from tests.genvideo_fixture import SCRIPT, make
 def test_schema_accepts_fixture_and_bills_clip_seconds():
     pk = pack()
     assert schema.problems(SCRIPT, pk, cap_usd=15.0) == []
-    # 2 i2v clips * 8s * $0.05 + 2 * $0.04 = $0.88 (duration_hint_s=3.0 does not reduce billing)
-    assert schema.estimate_cost(SCRIPT, pk) == 0.88
+    # 2 i2v clips * 8s * $0.08 (1080p Lite) + 2 stills * $0.0336 = $1.35 (duration_hint_s=3.0 does not reduce billing)
+    assert schema.estimate_cost(SCRIPT, pk) == 1.35
 
 
 def test_schema_rejects_bad_prompts_caps_and_hindi_without_beat():
