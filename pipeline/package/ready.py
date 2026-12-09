@@ -7,9 +7,10 @@ least 10 s, the same rules as skills/yt-chapters). With no problems it writes
 UPLOAD.md and moves final_approved -> ready_to_upload.
 
 A standalone Short (format_mode "standalone_short", genvideo spec §7.2) has no long-form video:
-it needs out/shorts/short1.mp4, out/captions.srt, meta/shorts_upload.json (valid by
+it needs out/shorts/short1.mp4, meta/shorts_upload.json (valid by
 upload_shorts.problems), meta/description.md, meta/tags.txt and film/credits.md, with the credits
 in both the description and the Short's upload description; no title.txt, chapters or thumbnail.
+out/captions.srt is optional for it: the owner may ship a Short with no caption track at all.
 A genvideo episode that does not disclose synthetic media is refused (defence in depth).
 
     python -m pipeline.package.ready --episode <slug> [--config PATH]
@@ -26,7 +27,7 @@ REQUIRED = ("out/final.mp4", "out/thumbnail.jpg", "out/captions.srt", "meta/titl
             "meta/description.md", "meta/chapters.txt", "meta/tags.txt", "film/credits.md")
 TEXT_FILES = ("meta/title.txt", "meta/description.md", "meta/chapters.txt",
               "meta/tags.txt", "film/credits.md")
-REQUIRED_STANDALONE_SHORT = ("out/shorts/short1.mp4", "out/captions.srt", "meta/shorts_upload.json",
+REQUIRED_STANDALONE_SHORT = ("out/shorts/short1.mp4", "meta/shorts_upload.json",
                              "meta/description.md", "meta/tags.txt", "film/credits.md")
 TEXT_STANDALONE_SHORT = ("meta/description.md", "meta/tags.txt", "film/credits.md")
 MAX_TITLE = 100
@@ -155,10 +156,11 @@ def write_checklist(ep: Episode) -> Path:
     if ep.standalone_short:
         from pipeline.youtube import upload_shorts
         first = upload_shorts.load_spec(ep)[0]
+        srt = ep.folder / "out" / "captions.srt"
         out.write_text(
             f"# Upload checklist: {ep.folder.name} (standalone Short)\n\n"
             f"- Video file: {ep.folder / first['file']}\n"
-            f"- Captions: {ep.folder / 'out' / 'captions.srt'}\n\n"
+            f"- Captions: {srt if srt.is_file() else 'none (no caption track)'}\n\n"
             f"## Title\n\n{first['title']}\n\n"
             f"## Description (paste as is)\n\n```\n{first['description']}\n```\n\n"
             f"## Tags\n\n{', '.join(first.get('tags') or ep.meta_lines('tags.txt'))}\n\n"

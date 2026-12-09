@@ -98,7 +98,7 @@ def test_standalone_valid_needs_no_long_form_files(cfg):
 def test_standalone_missing_files_and_credits(cfg):
     ep = _short(cfg, desc="No credits here.", captions=False)
     found = ready.validate(ep)
-    assert "missing file: out/captions.srt" in found
+    assert not any("captions.srt" in p for p in found)  # optional: the owner may ship no caption track
     assert any("credits block" in p and "description" in p for p in found)
     assert any("Short's description" in p for p in found)
     assert not any("title.txt" in p or "thumbnail" in p or "chapters" in p for p in found)
@@ -164,9 +164,11 @@ def test_standalone_upload_without_captions_skips_the_track(cfg):
     ep._d["state"] = "ready_to_upload"
     ep._save()
     (ep.folder / "out" / "captions.srt").unlink()
-    # ready refuses it first: captions are required for a standalone Short
-    with pytest.raises(EpisodeError, match="captions.srt"):
-        us.run(ep, cfg, live=True, client=_client())
+    # captions are optional for a standalone Short: it uploads, and no caption track is added
+    client = _client(("SHORTID0001",))
+    done = us.run(ep, cfg, live=True, client=client)
+    assert done[0]["video_id"] == "SHORTID0001"
+    client.captions.return_value.insert.assert_not_called()
 
 
 def test_retention_reads_the_short_for_duration(cfg, monkeypatch):
