@@ -154,7 +154,7 @@ def test_hook_card_two_seconds(cfg):
     assert [f[i + 1] for i, a in enumerate(f) if a == "-i"] == [str(shorts / "short1_raw.mp4"),
                                                                  str(shorts / "short1_hook.png")]
     graph = f[f.index("-filter_complex") + 1]
-    assert graph == "[0:v][1:v]overlay=(W-w)/2:(H-h)/2:enable='lt(t,2)'[v]"
+    assert graph == "[0:v][1:v]overlay=(W-w)/2:H*0.68-h/2:enable='lt(t,2)'[v]"
     assert f[f.index("-c:a") + 1] == "copy" and "drawtext" not in " ".join(f)
 
 

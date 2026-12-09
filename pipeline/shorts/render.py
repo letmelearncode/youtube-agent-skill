@@ -5,7 +5,7 @@ Reads meta/shorts.json, a list of {"t0": s, "t1": s, "hook": text} written by
 (0 <= t0 < t1 <= film/audio/timing.json "total_duration"); all spans are
 validated before anything renders. Each Short is rendered with the plugin's
 render.py (1080x1920) to out/shorts/shortN_raw.mp4, then one ffmpeg pass overlays
-the hook card (a Pillow-drawn PNG, no drawtext needed) centred for the first 2 s and writes out/shorts/shortN.mp4.
+the hook card (a Pillow-drawn PNG, no drawtext needed) in the lower third for the first 2 s and writes out/shorts/shortN.mp4.
 Finished Shorts are recorded in state.json progress ("short1", ...), so a
 re-run resumes.
 
@@ -35,6 +35,9 @@ MODE = "native"
 MIN_LEN, MAX_LEN = 15.0, 60.0
 EPS = 1e-6  # float slack: 16.4 - 1.4 is 14.999999999999998, not 15
 HOOK_SECONDS = 2.0
+# The hook card's centre, as a fraction of the frame height. Dead centre lands on the board's own
+# content (a photo label, a document footer); 0.68 sits below it and above the Shorts UI at the bottom.
+HOOK_Y = 0.68
 FALLBACK_FONT = Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")
 _MIX = "audio/mix.m4a"
 
@@ -150,7 +153,7 @@ def _commands(ep: Episode, cfg: Config, n: int, span: dict) -> list[list[str]]:
     render = film_cmd(cfg, "render.py", project,
                       "--t0", f"{span['t0']:g}", "--t1", f"{span['t1']:g}",
                       "--size", size, "--out", str(raw), "--audio", _MIX)
-    burn = f"overlay=(W-w)/2:(H-h)/2:enable='lt(t,{HOOK_SECONDS:g})'"
+    burn = f"overlay=(W-w)/2:H*{HOOK_Y:g}-h/2:enable='lt(t,{HOOK_SECONDS:g})'"
     if MODE == "native":
         graph = f"[0:v][1:v]{burn}[v]"
     else:
