@@ -220,7 +220,7 @@ def test_overnight_standalone_plan_and_evals_targets(cfg, tmp_path, monkeypatch)
 
     plan = overnight._plan(ep, cfg)
     names = [name for name, _ in plan]
-    assert names == ["fonts", "glyphs", "validate", "mix", "provenance", "render", "burn", "captions"]
+    assert names == ["fonts", "glyphs", "validate", "mix", "provenance", "render", "burn", "captions", "outro"]
     assert "thumbnail" not in names
 
     assert evals_audio.targets_for(ep.folder)["target_lufs"] == -13.0

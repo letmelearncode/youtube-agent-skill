@@ -20,3 +20,12 @@ def cfg(tmp_path) -> Config:
         elevenlabs_voice_id=None,
         channel_credit_line="",
     )
+
+
+@pytest.fixture(autouse=True)
+def _outro_check_off(request, monkeypatch):
+    """The upload check's end-slide rule (pipeline.outro) needs real rendered files; tests that build
+    packages from stand-in files skip it. A test marked `outro_check` keeps it on."""
+    if "outro_check" not in request.keywords:
+        from pipeline import outro
+        monkeypatch.setattr(outro, "missing", lambda ep: [])

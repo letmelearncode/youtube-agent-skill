@@ -339,7 +339,7 @@ def test_overnight_plans_a_motion2d_episode_through_its_engine(packs, cfg):
     ep = Episode.create(cfg, "flat", style="motion2d")
     plan = overnight._plan(ep, cfg)
     assert [s for s, _ in plan] == ["fonts", "glyphs", "cues", "sfx", "mix", "render", "burn", "captions",
-                                    "thumbnail"]
+                                    "outro", "thumbnail"]
     cmds = dict(plan)
     cli = str(REPO_ROOT / "motion2d" / "cli.py")
     assert cmds["fonts"][1:3] == [cli, "fonts"] and cmds["glyphs"][1:3] == [cli, "texts"]

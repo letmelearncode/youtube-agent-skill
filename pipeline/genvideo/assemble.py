@@ -176,7 +176,8 @@ def caption_png(project: Path, text: str, rect_px, out: Path) -> Path:
 # ---------------------------------------------------------------- the end card
 def end_card(cfg=None) -> dict | None:
     """{"name", "youtube", "instagram"} from config.toml (channel_name, youtube_handle,
-    instagram_handle), or None when none is set. Every genvideo Short closes on it."""
+    instagram_handle), or None when none is set. The render no longer lays it over the last beat:
+    every video now ends on a dedicated slide with its own voice-over (pipeline.outro)."""
     if cfg is None:
         from pipeline.config import load_config
         cfg = load_config()
@@ -367,7 +368,7 @@ def render(project: Path, out: Path, size, t0=None, t1=None, audio=None, run=sub
     out = Path(out)
     out = out if out.is_absolute() else project / out
     out.parent.mkdir(parents=True, exist_ok=True)
-    return lay_over(joined, overlays(project, bs, size, work, end_card()), out, audio if audio.is_file() else None, t0, t1, run)
+    return lay_over(joined, overlays(project, bs, size, work, None), out, audio if audio.is_file() else None, t0, t1, run)
 
 
 def write_srt(project: Path, out: Path) -> Path:
@@ -438,7 +439,7 @@ def frame(project: Path, t: float, size, run=subprocess.run) -> Image.Image:
         if not png.is_file():
             raise GenVideoError(f"beat {b['id']}: could not read a frame of {clip} at {off:.2f}s")
         base = Image.open(png).convert("RGB")
-    for png, r, a, z in overlays(project, [b], size, work, end_card() if b is bs[-1] else None):
+    for png, r, a, z in overlays(project, [b], size, work, None):
         if a <= t < z:
             im = Image.open(png).convert("RGBA")
             base.paste(im, (int(r[0]), int(r[1])), im)
@@ -475,8 +476,7 @@ def items(project: Path, times, size) -> list[dict]:
     script, timing = load_script(project), load_timing(project)
     bs = TL.beats(script, timing, project / "assets" / "clips")
     caps = TL.phrases(timing)
-    card = end_card()
-    return [TL.items_at(bs, caps, float(t), size, end_card=card) for t in times]
+    return [TL.items_at(bs, caps, float(t), size) for t in times]
 
 
 def dumps(moments) -> str:

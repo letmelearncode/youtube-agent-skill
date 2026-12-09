@@ -47,6 +47,11 @@ You must still:
 - **look at the film.** See the loop below.
 - **never print, paste or commit a key**, never change `api_audited` yourself, never make anything
   public, scheduled or unlisted.
+- **end every video on the outro.** Every Short and every long video ends on a dedicated end slide
+  with its own voice-over: channel name, YouTube and Instagram handles, and a spoken ask to like,
+  share and subscribe (`pipeline/outro.py`). The overnight run appends it and the upload check
+  refuses a video without it. It is not "text on video": an owner's no-text rule never removes it.
+  Make the cached voice line once per language, attended: `python -m pipeline.outro voice --language <lang>`.
 
 ## The look-at-it loop
 
