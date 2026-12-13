@@ -30,11 +30,13 @@ PATTERNS = [
     ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("Google OAuth client secret", re.compile(r"GOCSPX-[A-Za-z0-9_\-]{20,}")),
     ("Google OAuth refresh token", re.compile(r"\b1//0[A-Za-z0-9_\-]{30,}")),
+    ("Meta access token", re.compile(r"\bEAA[A-Za-z0-9]{40,}")),
     ("private key", re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")),
     ("assigned secret", re.compile(
         r"(?i)(?:api[_-]?key|secret|token|password|passwd)[\"']?\s*[:=]\s*[\"']([^\"'\s]{16,})[\"']")),
 ]
-BAD_NAMES = re.compile(r"(?:^|/)(?:client_secret[^/]*\.json|token\.json|\.env(?:\.[^/]*)?|[^/]+\.key)$")
+BAD_NAMES = re.compile(r"(?:^|/)(?:client_secret[^/]*\.json|token\.json|instagram\.json|\.env(?:\.[^/]*)?"
+                       r"|[^/]+\.key|[^/]+\.secret)$")
 IGNORE = "secrets-scan: ignore"
 
 
