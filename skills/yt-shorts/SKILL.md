@@ -36,6 +36,14 @@ reject one without reading the whole transcript.
   characters ending in `#Shorts`, a description of two or three lines that names the source of every
   number on screen and links the full video as `{video_url}`, and a few tags.
 
+## Standalone `genvideo` Shorts (up to 180 s)
+
+When an episode uses `--style genvideo --mode standalone_short` (see `packs/styles/genvideo/STYLE.md`):
+- There is no parent 16:9 film or `{video_url}` link: the Short (`15–180 s`, `out/shorts/short1.mp4`) **is** the episode.
+- `meta/shorts.json` holds one span (`t0 = 0.0`, `t1 = total_duration`) and optional 2-second `hook`.
+- `meta/shorts_upload.json` must include `film/credits.md`'s synthetic-media disclosure block verbatim (no `{video_url}` placeholder).
+- Run `python -m pipeline.filmcheck safe --episode <slug> --size 1080x1920` so stat cards and burned captions stay outside top 14%, bottom 30%, and right 12%.
+
 ## The gate
 
 Nothing here publishes. This skill writes and you publish. Every output ends in a block the user

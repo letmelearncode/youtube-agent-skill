@@ -98,7 +98,7 @@ def test_standalone_valid_needs_no_long_form_files(cfg):
 def test_standalone_missing_files_and_credits(cfg):
     ep = _short(cfg, desc="No credits here.", captions=False)
     found = ready.validate(ep)
-    assert "missing file: out/captions.srt" in found
+    assert not any("captions.srt" in p for p in found)  # optional: the owner may ship no caption track
     assert any("credits block" in p and "description" in p for p in found)
     assert any("Short's description" in p for p in found)
     assert not any("title.txt" in p or "thumbnail" in p or "chapters" in p for p in found)
@@ -164,9 +164,11 @@ def test_standalone_upload_without_captions_skips_the_track(cfg):
     ep._d["state"] = "ready_to_upload"
     ep._save()
     (ep.folder / "out" / "captions.srt").unlink()
-    # ready refuses it first: captions are required for a standalone Short
-    with pytest.raises(EpisodeError, match="captions.srt"):
-        us.run(ep, cfg, live=True, client=_client())
+    # captions are optional for a standalone Short: it uploads, and no caption track is added
+    client = _client(("SHORTID0001",))
+    done = us.run(ep, cfg, live=True, client=client)
+    assert done[0]["video_id"] == "SHORTID0001"
+    client.captions.return_value.insert.assert_not_called()
 
 
 def test_retention_reads_the_short_for_duration(cfg, monkeypatch):
@@ -213,3 +215,19 @@ def test_hi_in_pack_has_a_tts_style():
     from pipeline import profile
     pack = profile.load_pack("language", "hi-IN")
     assert pack.status == "experimental" and pack.data["tts_style"]
+
+
+def test_standalone_credits_markers_stay_out_of_the_description(cfg):
+    """YouTube refuses < and > in a description: the genvideo markers in credits.md are not pasted,
+    and a description or Short that still carries them is reported."""
+    marked = "<!-- genvideo:begin -->\nVoice: synthetic (Gemini TTS).\n<!-- genvideo:end -->"
+    ep = _short(cfg, desc="One line.\n\nVoice: synthetic (Gemini TTS).")
+    (ep.folder / "film" / "credits.md").write_text(marked + "\n")
+    assert ready.validate(ep) == []
+    bad = f"One line.\n\n{marked}"
+    (ep.folder / "meta" / "description.md").write_text(bad)
+    (ep.folder / us.SPEC).write_text(json.dumps([{"file": "out/shorts/short1.mp4", "title": "Jio #Shorts",
+                                                  "description": bad}]))
+    found = ready.validate(ep)
+    assert any("description contains < or >" in p for p in found)
+    assert any("Short 1: description contains < or >" in p for p in found)

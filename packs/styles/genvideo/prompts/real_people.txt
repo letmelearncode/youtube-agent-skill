@@ -1,0 +1,8 @@
+# One name per line (case-insensitive). schema.py refuses a visual_prompt that names any of them:
+# genvideo never depicts a real person. Add the names an episode is about before writing prompts.
+narendra modi
+elon musk
+mukesh ambani
+gautam adani
+ratan tata
+donald trump

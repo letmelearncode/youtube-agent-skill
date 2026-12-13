@@ -73,6 +73,9 @@ def problems(ep: Episode, spec: list[dict]) -> list[str]:
             out.append(f"Short {n}: no description")
         elif len(desc.encode()) > MAX_DESCRIPTION_BYTES:
             out.append(f"Short {n}: description is {len(desc.encode())} bytes (max {MAX_DESCRIPTION_BYTES})")
+        for name, text in (("title", title), ("description", desc)):
+            if isinstance(text, str) and ("<" in text or ">" in text):
+                out.append(f"Short {n}: {name} contains < or >, which YouTube refuses")
         if "tags" in s and not (isinstance(s["tags"], list) and all(isinstance(t, str) for t in s["tags"])):
             out.append(f"Short {n}: tags must be a list of strings")
     return out
