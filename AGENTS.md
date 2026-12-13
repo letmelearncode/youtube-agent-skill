@@ -136,7 +136,7 @@ $PY -m pipeline.profile list                # every pack and its status
 | 2026-W50 | Shorts letterboxed in a blur band, then clipped in native mode | the portrait layout plus `filmcheck frames` |
 | 2026-W50 | a Gemini key hard-coded in a repo file | the pre-commit key scan |
 | 2026-W50 | `api_audited = true` contradicting its own comment | `doctor` WARN until `api-lock-test.md` exists |
-| 2026-W50 | the Tata film lost 55% of viewers by 0:10 and most of the rest at its 0:20 backstory (YouTube Analytics, 13 Dec; 54 views) | `pipeline.hook`, also run by `approve 1` |
+| 2026-W50 | the Tata film lost 55% of viewers by 0:10 and most of the rest at its 0:20 backstory (YouTube Analytics, 13 Dec; 54 views, mostly from the subscriber feed, so a hint, not proof) | `pipeline.hook`, also run by `approve 1` |
 
 Add a row whenever the owner rejects something at a gate, and, where code can catch it, a check.
 

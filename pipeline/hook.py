@@ -3,9 +3,12 @@
 The evidence is the channel's own first films (2026-W50, YouTube Analytics, read 13 Dec). The Tata
 film had 91% watching at 0:00, 45% at 0:10, 27% at 0:45 and 18% at 1:00, then flat: half of the
 audience was gone in the first ten seconds and most of the rest left right after the film switched
-from its opening to the 1868 backstory at 0:20. The kiranas film, which stayed on its question,
-kept 73% at 0:10, 56% at 0:30 and 39% at 1:00. Samples were tiny (54 and 63 views), so the rules
-below are blunt and structural: they catch the mistake, they do not judge taste.
+from its opening to the 1868 backstory at 0:20. The kiranas film kept 73% at 0:10, 56% at 0:30 and
+39% at 1:00, but it is not a clean comparison: 36 of its 63 views were a 35-rupee promotion, and
+48 of Tata's 54 came from the subscriber feed. Both samples are tiny and skewed, so this data does
+not prove the rules below. They are blunt and structural, the standard advice (hold the history
+until the viewer is committed to the conflict) made enforceable: they catch the mistake, they do
+not judge taste.
 
     python -m pipeline.hook --episode <slug>
 

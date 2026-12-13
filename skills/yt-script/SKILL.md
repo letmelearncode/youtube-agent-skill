@@ -36,8 +36,9 @@ click the title promised, open a question the viewer cannot close, and prove the
 
 **Open on the conflict. Hold the history until after 0:30.** The channel's first film opened on its
 fact, then switched to the 1868 backstory at 0:20: 91% were watching at 0:00, 45% at 0:10 and 18%
-at 1:00. The film that stayed on its question kept 73% at 0:10 and 56% at 0:30. The target is at
-least 65% still watching at 0:10. Code enforces the structure: `python -m pipeline.hook --episode
+at 1:00. The second film kept 73% at 0:10, but over half its views were a paid promotion, and the
+first film's views came mostly from the subscriber feed, so treat the numbers as a hint, not proof.
+The target is at least 65% still watching at 0:10. Code enforces the structure: `python -m pipeline.hook --episode
 <slug>` (also run by Gate 1) refuses a line that starts a flashback between 0:08 and 0:30 ("In
 1868...", "years ago", "let's go back") and any channel intro in the first 15 s. It warns when the
 hook scores WEAK. Lines before 0:08 are the hook and may open on a date.
