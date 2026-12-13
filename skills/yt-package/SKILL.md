@@ -37,6 +37,17 @@ python3 title.py titles.txt            # one per line, ranked
 - **A number, a name or a date** beats every adjective available to you.
 - **Two all-caps words is the ceiling** before a title reads as spam.
 
+## Countdown and comparison videos: the triptych thumbnail
+
+For a "who was richer" film, the thumbnail that worked (a 17-minute countdown reached 61K views with 158
+subscribers) is three portraits side by side, each under one big number, the numbers escalating:
+`$1T`, `$236B`, `$90B`. Write `meta/thumbnail.json` as
+`{"layout": "triptych", "panels": [{"image": "film/assets/photos/P01.jpg", "text": "$1T", "bg": "#1f5fa8"}, ...]}`:
+two to four panels, each text at most 8 characters, each bg a colour, each image a file in the episode
+folder. `python -m pipeline.package.thumbnail --episode <slug>` draws it without a probe render. Portraits
+are Commons or public-domain, never an AI portrait of a real person and never a press photo. The title
+still must not repeat the numbers: the numbers carry the thumbnail, the question carries the title.
+
 ## Write ten, keep two
 
 Generate ten titles, run them all through `title.py`, show the user the top three with their scores
