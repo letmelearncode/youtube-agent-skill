@@ -322,3 +322,61 @@ def test_empty_script_cannot_prepay_gate_1(cfg):
     ep.advance("researched")
     with pytest.raises(EpisodeError, match="gate 1"):
         ep.advance("script_approved")
+
+
+def test_approve_records_source_and_note(cfg):
+    ep = make(cfg)
+    ep.advance("researched")
+    ep.approve(1, note="looks good", source="panel")
+    rec = json.loads((ep.folder / "state.json").read_text())["approvals"]["1"]
+    assert rec["source"] == "panel"
+    assert rec["note"] == "looks good"
+    assert "at" in rec
+
+    ep2 = make(cfg, slug="cli-default")
+    ep2.advance("researched")
+    ep2.approve(1)
+    rec2 = json.loads((ep2.folder / "state.json").read_text())["approvals"]["1"]
+    assert rec2["source"] == "cli"
+    assert rec2["note"] == ""
+
+
+def test_approve_rejects_unknown_source(cfg):
+    ep = make(cfg)
+    ep.advance("researched")
+    with pytest.raises(EpisodeError):
+        ep.approve(1, source="bot")
+
+
+def test_cli_approve_source_option(cfg, tmp_path):
+    conf = tmp_path / "c.toml"
+    conf.write_text(f'episodes_dir = "{cfg.episodes_dir}"\n')
+    base = ["--config", str(conf)]
+    assert main(base + ["new", "src-ep"]) == 0
+    assert main(base + ["advance", "src-ep", "researched"]) == 0
+    assert main(base + ["approve", "src-ep", "1", "--note", "via ui", "--source", "panel"]) == 0
+    rec = json.loads((Episode.load(cfg, "src-ep").folder / "state.json").read_text())["approvals"]["1"]
+    assert rec["source"] == "panel"
+    assert rec["note"] == "via ui"
+
+    assert main(base + ["advance", "src-ep", "script_approved"]) == 0
+    assert main(base + ["advance", "src-ep", "narrated"]) == 0
+    assert main(base + ["advance", "src-ep", "scene_built"]) == 0
+    assert main(base + ["approve", "src-ep", "2"]) == 0
+    rec2 = json.loads((Episode.load(cfg, "src-ep").folder / "state.json").read_text())["approvals"]["2"]
+    assert rec2["source"] == "cli"
+    assert rec2["note"] == ""
+
+
+def test_legacy_state_without_approval_source_loads_cleanly(cfg):
+    ep = make(cfg, slug="legacy-ep")
+    ep.advance("researched")
+    path = ep.folder / "state.json"
+    data = json.loads(path.read_text())
+    data["approvals"]["1"] = {"at": "2026-12-01T00:00:00+00:00", "note": "legacy"}
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+    loaded = Episode.load(cfg, "legacy-ep")
+    loaded.advance("script_approved")
+    assert loaded.state == "script_approved"
+    assert loaded._d["approvals"]["1"] == {"at": "2026-12-01T00:00:00+00:00", "note": "legacy"}

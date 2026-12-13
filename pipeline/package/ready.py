@@ -7,9 +7,10 @@ least 10 s, the same rules as skills/yt-chapters). With no problems it writes
 UPLOAD.md and moves final_approved -> ready_to_upload.
 
 A standalone Short (format_mode "standalone_short", genvideo spec §7.2) has no long-form video:
-it needs out/shorts/short1.mp4, out/captions.srt, meta/shorts_upload.json (valid by
+it needs out/shorts/short1.mp4, meta/shorts_upload.json (valid by
 upload_shorts.problems), meta/description.md, meta/tags.txt and film/credits.md, with the credits
 in both the description and the Short's upload description; no title.txt, chapters or thumbnail.
+out/captions.srt is optional for it: the owner may ship a Short with no caption track at all.
 A genvideo episode that does not disclose synthetic media is refused (defence in depth).
 Every video it ships (out/final.mp4, out/shorts/short*.mp4) must end on the outro, the end slide
 with its voice-over, with a current marker (pipeline.outro).
@@ -28,7 +29,7 @@ REQUIRED = ("out/final.mp4", "out/thumbnail.jpg", "out/captions.srt", "meta/titl
             "meta/description.md", "meta/chapters.txt", "meta/tags.txt", "film/credits.md")
 TEXT_FILES = ("meta/title.txt", "meta/description.md", "meta/chapters.txt",
               "meta/tags.txt", "film/credits.md")
-REQUIRED_STANDALONE_SHORT = ("out/shorts/short1.mp4", "out/captions.srt", "meta/shorts_upload.json",
+REQUIRED_STANDALONE_SHORT = ("out/shorts/short1.mp4", "meta/shorts_upload.json",
                              "meta/description.md", "meta/tags.txt", "film/credits.md")
 TEXT_STANDALONE_SHORT = ("meta/description.md", "meta/tags.txt", "film/credits.md")
 MAX_TITLE = 100
@@ -81,8 +82,17 @@ def _common(ep: Episode, required: tuple, text_files: tuple) -> list[str]:
 
 
 def _credits(ep: Episode) -> str:
+    """film/credits.md as it goes in a description: without HTML comment lines such as genvideo's
+    <!-- genvideo:begin --> markers, since YouTube refuses a description with < or > in it."""
     path = ep.folder / "film" / "credits.md"
-    return path.read_text().strip() if path.is_file() else ""
+    if not path.is_file():
+        return ""
+    keep = [ln for ln in path.read_text().splitlines() if not re.fullmatch(r"\s*<!--.*-->\s*", ln)]
+    return "\n".join(keep).strip()
+
+
+def _angle_problems(name: str, text: str) -> list[str]:
+    return [f"{name} contains < or >, which YouTube refuses"] if re.search(r"[<>]", text) else []
 
 
 def _standalone_problems(ep: Episode) -> list[str]:
@@ -94,6 +104,7 @@ def _standalone_problems(ep: Episode) -> list[str]:
     credits = _credits(ep)
     if credits and credits not in desc:
         problems.append("description does not contain the credits block (film/credits.md)")
+    problems += _angle_problems("description", desc)
     if (ep.folder / "meta" / "shorts_upload.json").is_file():
         try:
             spec = upload_shorts.load_spec(ep)
@@ -131,6 +142,7 @@ def validate(ep: Episode) -> list[str]:
     credits = _credits(ep)
     if credits and credits not in desc:
         problems.append("description does not contain the credits block (film/credits.md)")
+    problems += _angle_problems("description", desc) + _angle_problems("title", title)
     tags = ep.meta_lines("tags.txt")
     if len(", ".join(tags)) > MAX_TAG_CHARS:
         problems.append(f"tags total {len(', '.join(tags))} characters; limit is {MAX_TAG_CHARS}")
@@ -148,10 +160,11 @@ def write_checklist(ep: Episode) -> Path:
     if ep.standalone_short:
         from pipeline.youtube import upload_shorts
         first = upload_shorts.load_spec(ep)[0]
+        srt = ep.folder / "out" / "captions.srt"
         out.write_text(
             f"# Upload checklist: {ep.folder.name} (standalone Short)\n\n"
             f"- Video file: {ep.folder / first['file']}\n"
-            f"- Captions: {ep.folder / 'out' / 'captions.srt'}\n\n"
+            f"- Captions: {srt if srt.is_file() else 'none (no caption track)'}\n\n"
             f"## Title\n\n{first['title']}\n\n"
             f"## Description (paste as is)\n\n```\n{first['description']}\n```\n\n"
             f"## Tags\n\n{', '.join(first.get('tags') or ep.meta_lines('tags.txt'))}\n\n"

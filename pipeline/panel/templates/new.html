@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="breadcrumb"><a href="/">Board</a> / <span>New episode</span></div>
+
+<section class="card">
+  <h1>New episode</h1>
+  <p class="muted">Select a slug and profile. Dropdowns include only packs that load cleanly. At most one non-stable pack is allowed per episode.</p>
+
+  <form method="post" action="/new" id="new-episode-form" class="stacked-form">
+    <label>
+      Episode slug
+      <input
+        type="text"
+        name="slug"
+        id="new-slug"
+        value="{{ slug_value }}"
+        required
+        pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+        placeholder="e.g. jio-400m"
+      >
+    </label>
+
+    <div class="grid-three">
+      <label>
+        Category
+        <select name="category" id="new-category" class="pack-select">
+          {% for p in packs.by_kind.category %}
+            <option value="{{ p.name }}" data-stable="{{ 'true' if p.stable else 'false' }}" data-label="{{ p.label }}" {% if selected_category == p.name %}selected{% endif %}>
+              {{ p.name }} ({{ p.status }})
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label>
+        Language
+        <select name="language" id="new-language" class="pack-select">
+          {% for p in packs.by_kind.language %}
+            <option value="{{ p.name }}" data-stable="{{ 'true' if p.stable else 'false' }}" data-label="{{ p.label }}" {% if selected_language == p.name %}selected{% endif %}>
+              {{ p.name }} ({{ p.status }})
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label>
+        Style
+        <select name="style" id="new-style" class="pack-select">
+          {% for p in packs.by_kind.style %}
+            <option value="{{ p.name }}" data-stable="{{ 'true' if p.stable else 'false' }}" data-label="{{ p.label }}" {% if selected_style == p.name %}selected{% endif %}>
+              {{ p.name }} ({{ p.status }})
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <div id="pack-limit-error" class="alert alert-red" hidden role="alert"></div>
+
+    <div class="cmd-preview-box">
+      <span class="label">Exact command:</span>
+      <code id="new-cmd-preview" class="cmd-preview">{{ new_cmd_preview }}</code>
+    </div>
+
+    <button type="submit" id="new-submit-btn" class="btn btn-primary">Create episode</button>
+  </form>
+</section>
+
+<div id="action-result">
+  {% include "_run_result.html" %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var form = document.getElementById("new-episode-form");
+    var slugEl = document.getElementById("new-slug");
+    var catEl = document.getElementById("new-category");
+    var langEl = document.getElementById("new-language");
+    var styEl = document.getElementById("new-style");
+    var errBox = document.getElementById("pack-limit-error");
+    var submitBtn = document.getElementById("new-submit-btn");
+    var previewEl = document.getElementById("new-cmd-preview");
+    if (!form) return;
+
+    var basePrefix = previewEl.textContent.split(" new ")[0];
+
+    function checkNonStable() {
+      var shaky = [];
+      [catEl, langEl, styEl].forEach(function (sel) {
+        var opt = sel.options[sel.selectedIndex];
+        if (opt && opt.getAttribute("data-stable") === "false") {
+          shaky.push(opt.getAttribute("data-label") || opt.value);
+        }
+      });
+      if (shaky.length > 1) {
+        errBox.hidden = false;
+        errBox.textContent = "One new axis per episode: " + shaky.join(" and ") + " are not stable; choose at most one.";
+        submitBtn.disabled = true;
+        return false;
+      }
+      errBox.hidden = true;
+      errBox.textContent = "";
+      submitBtn.disabled = false;
+      return true;
+    }
+
+    function updatePreview() {
+      var slug = (slugEl.value || "").trim() || "<slug>";
+      previewEl.textContent = basePrefix + " new " + slug + " --pipeline A --category " + catEl.value + " --language " + langEl.value + " --style " + styEl.value;
+    }
+
+    [slugEl, catEl, langEl, styEl].forEach(function (el) {
+      el.addEventListener("input", updatePreview);
+      el.addEventListener("change", function () {
+        checkNonStable();
+        updatePreview();
+      });
+    });
+
+    form.addEventListener("submit", function (evt) {
+      if (!checkNonStable()) {
+        evt.preventDefault();
+      }
+    });
+
+    checkNonStable();
+  })();
+</script>
+{% endblock %}

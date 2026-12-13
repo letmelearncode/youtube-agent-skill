@@ -1,0 +1,435 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="breadcrumb"><a href="/">Board</a> / <span>{{ ep.slug }}</span></div>
+
+<section class="card episode-header">
+  <div class="episode-row-top">
+    <div class="episode-identity">
+      <h1>{{ ep.slug }}</h1>
+      <span class="muted mono">{{ ep.folder_name }}</span>
+      <span class="badge badge-neutral">{{ ep.state }}</span>
+      <span class="muted">voice: {{ ep.voice }}</span>
+      {% if ep.look %}<span class="muted">look: {{ ep.look }}</span>{% endif %}
+    </div>
+    <div class="gate-links">
+      <a class="btn btn-small btn-secondary" href="/e/{{ ep_id }}/gate/1">Gate 1</a>
+      <a class="btn btn-small btn-secondary" href="/e/{{ ep_id }}/gate/2">Gate 2</a>
+      <a class="btn btn-small btn-secondary" href="/e/{{ ep_id }}/gate/3">Gate 3</a>
+    </div>
+  </div>
+
+  <div class="episode-profile">
+    {% if ep.profile %}
+      {% for p in (ep.profile.category, ep.profile.language, ep.profile.style) %}
+        <span class="badge {% if not p.stable %}badge-amber pack-experimental{% else %}badge-subtle{% endif %}">
+          {{ p.kind }}: {{ p.name }} ({{ p.status }})
+        </span>
+      {% endfor %}
+    {% elif ep.profile_error %}
+      <span class="badge badge-red">Profile error: {{ ep.profile_error }}</span>
+    {% endif %}
+  </div>
+
+  {% set ep_link_id = ep_id %}
+  {% set state_steps = detail.state_steps %}
+  {% include "_state_bar.html" %}
+
+  <div class="next-step-row">
+    <span class="label">Next step:</span>
+    <code class="cmd-copy">{{ ep.next_step }}</code>
+    <button type="button" class="btn btn-small btn-secondary copy-btn" data-copy="{{ ep.next_step }}">Copy</button>
+  </div>
+</section>
+
+<nav class="tabs" aria-label="Episode tabs">
+  {% for t in valid_tabs %}
+    <a href="/e/{{ ep_id }}?tab={{ t }}" class="tab-link {% if tab == t %}active{% endif %}">{{ t|capitalize }}</a>
+  {% endfor %}
+</nav>
+
+<div id="action-result">
+  {% include "_run_result.html" %}
+</div>
+
+{% if tab == "overview" %}
+  <div class="grid-two">
+    <section class="card">
+      <h2>Profile &amp; Checks</h2>
+      {% if ep.profile %}
+        <p>{{ ep.profile.describe }}</p>
+        <h3>Checks switched off</h3>
+        {% if ep.profile.checks_off %}
+          <ul class="plain-list">
+            {% for chk in ep.profile.checks_off %}
+              <li><span class="badge badge-amber">{{ chk }}</span></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">All checks active (none switched off).</p>
+        {% endif %}
+      {% else %}
+        <p class="alert alert-red">{{ ep.profile_error or "No profile loaded." }}</p>
+      {% endif %}
+
+      <h3>Change profile</h3>
+      {% if detail.can_change_profile %}
+        <form method="post" action="/e/{{ ep_id }}/profile" id="profile-form" class="stacked-form">
+          <label>
+            Category
+            <select name="category" id="prof-category">
+              {% for p in packs.by_kind.category %}
+                <option value="{{ p.name }}" {% if ep.profile and ep.profile.category.name == p.name %}selected{% endif %}>
+                  {{ p.name }} ({{ p.status }})
+                </option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Language
+            <select name="language" id="prof-language">
+              {% for p in packs.by_kind.language %}
+                <option value="{{ p.name }}" {% if ep.profile and ep.profile.language.name == p.name %}selected{% endif %}>
+                  {{ p.name }} ({{ p.status }})
+                </option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Style
+            <select name="style" id="prof-style">
+              {% for p in packs.by_kind.style %}
+                <option value="{{ p.name }}" {% if ep.profile and ep.profile.style.name == p.name %}selected{% endif %}>
+                  {{ p.name }} ({{ p.status }})
+                </option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="cmd-preview-box">
+            <span class="label">Command:</span>
+            <code id="profile-cmd-preview" class="cmd-preview">{{ profile_cmd_preview }}</code>
+          </div>
+          <button type="submit" class="btn btn-primary">Update profile</button>
+        </form>
+      {% else %}
+        <p class="muted">Profile is locked once an episode leaves <code>proposed</code>. Send back to <code>proposed</code> via a Gate page to change it.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>State History &amp; Approvals</h2>
+      <table class="data-table">
+        <thead><tr><th>State</th><th>At</th><th>Note</th></tr></thead>
+        <tbody>
+          {% for h in detail.history %}
+            <tr>
+              <td><code>{{ h.state }}</code></td>
+              <td class="mono muted">{{ h.at }}</td>
+              <td>{% if h.reset %}<span class="badge badge-amber">reset</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <h3>Gate approvals</h3>
+      {% if ep.approvals %}
+        <table class="data-table">
+          <thead><tr><th>Gate</th><th>Source</th><th>At</th><th>Note</th></tr></thead>
+          <tbody>
+            {% for g, rec in ep.approvals|dictsort %}
+              <tr>
+                <td>Gate {{ g }}</td>
+                <td><span class="badge badge-subtle">{{ rec.get("source", "cli") }}</span></td>
+                <td class="mono muted">{{ rec.get("at", "") }}</td>
+                <td>{{ rec.get("note", "") }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="muted">No gate approvals recorded yet.</p>
+      {% endif %}
+
+      {% if detail.errors %}
+        <h3>Errors</h3>
+        <ul class="plain-list">
+          {% for err in detail.errors %}
+            <li class="alert alert-red"><strong>{{ err.step }}:</strong> {{ err.error }} <span class="muted">({{ err.at }})</span></li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  </div>
+
+{% elif tab == "script" %}
+  <section class="card">
+    <div class="card-head">
+      <h2>Script &amp; Sources</h2>
+      <div class="script-stats">
+        <span>{{ detail.script.word_count }} words</span> &middot;
+        <span>{{ detail.script.words_per_minute }} wpm</span> &middot;
+        <strong>Runtime: {{ detail.script.estimated_runtime_display }}</strong>
+      </div>
+    </div>
+
+    <form method="post" action="/e/{{ ep_id }}/actions/sources" hx-post="/e/{{ ep_id }}/actions/sources" hx-target="#action-result" class="inline-action">
+      <button type="submit" class="btn btn-secondary">Run sources check</button>
+      <code class="cmd-preview">{{ sources_cmd_preview }}</code>
+    </form>
+
+    {% if detail.script.sources_skip_reason %}
+      <div class="alert alert-amber">{{ detail.script.sources_skip_reason }}</div>
+    {% endif %}
+    {% if detail.script.sources_error %}
+      <div class="alert alert-red">{{ detail.script.sources_error }}</div>
+    {% endif %}
+    {% if detail.script.sources_problems %}
+      <div class="alert alert-red">
+        <strong>Sources check problems:</strong>
+        <ul>{% for p in detail.script.sources_problems %}<li>{{ p }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+    {% if detail.script.script_error %}
+      <div class="alert alert-red">{{ detail.script.script_error }}</div>
+    {% endif %}
+
+    {% for take in detail.script.takes %}
+      <h3>Take: {{ take.take or "(unnamed)" }}</h3>
+      <table class="data-table">
+        <thead><tr><th>ID</th><th>Line</th><th>Claim / Sources</th></tr></thead>
+        <tbody>
+          {% for ln in take.lines %}
+            <tr>
+              <td class="mono">{{ ln.id if ln.id is not none else "-" }}</td>
+              <td>
+                <div>{{ ln.spoken or ln.text }}</div>
+                {% if ln.spoken and ln.text and ln.spoken != ln.text %}
+                  <div class="muted small">On-screen: {{ ln.text }}</div>
+                {% endif %}
+                {% if ln.hero %}<div class="muted small">Hero: {{ ln.hero }}</div>{% endif %}
+                {% if ln.typed %}<div class="muted small">Typed: {{ ln.typed }}</div>{% endif %}
+              </td>
+              <td>
+                {% if ln.claim %}<span class="badge badge-neutral">claim</span>{% endif %}
+                {% for s in ln.sources %}
+                  <div><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">[{{ s.id }}] {{ s.title }}</a></div>
+                {% endfor %}
+                {% for mid in ln.missing_sources %}
+                  <div class="badge badge-red">missing: {{ mid }}</div>
+                {% endfor %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endfor %}
+
+    {% if detail.script.sources %}
+      <h3>Sources ({{ detail.script.sources|length }})</h3>
+      <ul class="plain-list">
+        {% for s in detail.script.sources %}
+          <li><code>{{ s.id }}</code> <a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a> <span class="muted">({{ s.accessed }})</span></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+{% elif tab == "look" %}
+  <section class="card">
+    <div class="card-head">
+      <h2>Look &amp; Probe Stills</h2>
+      <span class="badge badge-neutral">Look: {{ detail.look.look or "unset" }}</span>
+    </div>
+
+    <div class="action-bar">
+      <form method="post" action="/e/{{ ep_id }}/actions/filmcheck" hx-post="/e/{{ ep_id }}/actions/filmcheck" hx-target="#action-result" class="inline-action">
+        <input type="hidden" name="check" value="frames">
+        <button type="submit" class="btn btn-secondary">Run filmcheck frames</button>
+        <code class="cmd-preview">{{ filmcheck_frames_preview }}</code>
+      </form>
+      <form method="post" action="/e/{{ ep_id }}/actions/filmcheck" hx-post="/e/{{ ep_id }}/actions/filmcheck" hx-target="#action-result" class="inline-action">
+        <input type="hidden" name="check" value="glyphs">
+        <button type="submit" class="btn btn-secondary">Run filmcheck glyphs</button>
+        <code class="cmd-preview">{{ filmcheck_glyphs_preview }}</code>
+      </form>
+    </div>
+
+    {% if detail.look.probe_stills %}
+      <div class="stills-grid">
+        {% for still in detail.look.probe_stills %}
+          <figure class="still-card">
+            <a href="/e/{{ ep_id }}/media/{{ still.rel_path }}" target="_blank">
+              <img src="/e/{{ ep_id }}/media/{{ still.rel_path }}" alt="{{ still.name }}" loading="lazy">
+            </a>
+            <figcaption>{{ still.name }} <span class="muted">({{ still.size_bytes }} B)</span></figcaption>
+          </figure>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">No probe stills found in <code>film/out/probe/</code> yet.</p>
+    {% endif %}
+  </section>
+
+{% elif tab == "render" %}
+  <section class="card">
+    <h2>Overnight Render &amp; Dry-Run Plan</h2>
+    <div class="next-step-row">
+      <span class="label">Overnight CLI:</span>
+      <code class="cmd-copy">python -m pipeline.overnight --episode {{ ep_id }}</code>
+      <button type="button" class="btn btn-small btn-secondary copy-btn" data-copy="python -m pipeline.overnight --episode {{ ep_id }}">Copy</button>
+    </div>
+
+    <form method="post" action="/e/{{ ep_id }}/actions/dry-run" hx-post="/e/{{ ep_id }}/actions/dry-run" hx-target="#action-result" class="inline-action">
+      <button type="submit" class="btn btn-primary">Run dry-run plan</button>
+      <code class="cmd-preview">{{ dry_run_cmd_preview }}</code>
+    </form>
+
+    <h3>Step progress</h3>
+    {% if detail.render.progress %}
+      <ul class="pill-list">
+        {% for step in detail.render.progress %}
+          <li><span class="badge badge-green">{{ step }}</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No render sub-steps recorded in current state.</p>
+    {% endif %}
+
+    {% if detail.render.prep_problems %}
+      <div class="alert alert-amber">
+        <strong>Pre-flight issues:</strong>
+        <ul>{% for p in detail.render.prep_problems %}<li>{{ p }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <h3>Output files</h3>
+    {% if detail.render.files %}
+      <ul class="plain-list">
+        {% for f in detail.render.files %}
+          <li><a href="/e/{{ ep_id }}/media/{{ f.rel_path }}">{{ f.rel_path }}</a> <span class="muted">({{ f.size_bytes }} B)</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No rendered output files yet.</p>
+    {% endif %}
+  </section>
+
+{% elif tab == "shorts" %}
+  <section class="card">
+    <div class="card-head">
+      <h2>Shorts</h2>
+      {% if detail.shorts.film_duration is not none %}
+        <span class="muted">Film duration: {{ "%.1f"|format(detail.shorts.film_duration) }}s</span>
+      {% endif %}
+    </div>
+
+    {% if detail.shorts.error %}
+      <div class="alert alert-red">{{ detail.shorts.error }}</div>
+    {% endif %}
+    {% if detail.shorts.validation_problems %}
+      <div class="alert alert-red">
+        <strong>Span validation problems:</strong>
+        <ul>{% for p in detail.shorts.validation_problems %}<li>{{ p }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    {% if detail.shorts.spans %}
+      <div class="shorts-list">
+        {% for s in detail.shorts.spans %}
+          <article class="short-card">
+            <div class="card-head">
+              <strong>Short #{{ s.index }}</strong>
+              {% if s.done %}<span class="badge badge-green">done</span>{% else %}<span class="badge badge-neutral">pending</span>{% endif %}
+            </div>
+            {% if s.t0 is not none and s.t1 is not none %}
+              <p class="mono">{{ "%.1f"|format(s.t0) }}s &rarr; {{ "%.1f"|format(s.t1) }}s ({{ "%.1f"|format(s.duration) }}s)</p>
+            {% endif %}
+            {% if s.hook %}<p><strong>Hook:</strong> {{ s.hook }}</p>{% endif %}
+            {% if s.hook_image %}
+              <p><a href="/e/{{ ep_id }}/media/{{ s.hook_image.rel_path }}">Hook image ({{ s.hook_image.name }})</a></p>
+            {% endif %}
+            {% if s.rendered_file %}
+              <p><a href="/e/{{ ep_id }}/media/{{ s.rendered_file.rel_path }}">{{ s.rendered_file.rel_path }} ({{ s.rendered_file.size_bytes }} B)</a></p>
+            {% else %}
+              <p class="muted">Not rendered yet.</p>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">No Shorts defined in <code>meta/shorts.json</code> yet.</p>
+    {% endif %}
+  </section>
+
+{% elif tab == "package" %}
+  <section class="card">
+    <div class="card-head">
+      <h2>Package &amp; Readiness</h2>
+      {% if detail.package.ready_valid %}
+        <span class="badge badge-green">ready.validate: PASS</span>
+      {% else %}
+        <span class="badge badge-red">ready.validate: {{ detail.package.ready_problems|length }} issue(s)</span>
+      {% endif %}
+    </div>
+
+    {% if detail.package.ready_problems %}
+      <div class="alert alert-red">
+        <ul>{% for p in detail.package.ready_problems %}<li>{{ p }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <dl class="meta-dl">
+      <dt>Title</dt>
+      <dd>{{ detail.package.title or "(missing)" }}</dd>
+      <dt>Description</dt>
+      <dd><pre class="pre-wrap">{{ detail.package.description or "(missing)" }}</pre></dd>
+      <dt>Chapters</dt>
+      <dd>
+        {% if detail.package.chapters %}
+          <ul class="plain-list">{% for c in detail.package.chapters %}<li>{{ c }}</li>{% endfor %}</ul>
+        {% else %}
+          <span class="muted">(none)</span>
+        {% endif %}
+      </dd>
+      <dt>Tags</dt>
+      <dd>{{ detail.package.tags|join(", ") if detail.package.tags else "(none)" }}</dd>
+      <dt>Credits</dt>
+      <dd><pre class="pre-wrap">{{ detail.package.credits or "(none)" }}</pre></dd>
+      <dt>Thumbnail</dt>
+      <dd>
+        {% if detail.package.thumbnail %}
+          <img class="thumb-preview" src="/e/{{ ep_id }}/media/{{ detail.package.thumbnail.rel_path }}" alt="Episode thumbnail">
+        {% else %}
+          <span class="muted">(no thumbnail.jpg)</span>
+        {% endif %}
+      </dd>
+      <dt>Files</dt>
+      <dd>
+        {% if detail.package.final_video %}
+          <div><a href="/e/{{ ep_id }}/media/{{ detail.package.final_video.rel_path }}">{{ detail.package.final_video.rel_path }}</a></div>
+        {% endif %}
+        {% if detail.package.captions %}
+          <div><a href="/e/{{ ep_id }}/media/{{ detail.package.captions.rel_path }}">{{ detail.package.captions.rel_path }}</a></div>
+        {% endif %}
+      </dd>
+    </dl>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var form = document.getElementById("profile-form");
+    var preview = document.getElementById("profile-cmd-preview");
+    if (!form || !preview) return;
+    var cat = document.getElementById("prof-category");
+    var lang = document.getElementById("prof-language");
+    var sty = document.getElementById("prof-style");
+    var base = preview.textContent.split(" --category")[0];
+    function refresh() {
+      preview.textContent = base + " --category " + cat.value + " --language " + lang.value + " --style " + sty.value;
+    }
+    [cat, lang, sty].forEach(function (el) { el.addEventListener("change", refresh); });
+  })();
+</script>
+{% endblock %}

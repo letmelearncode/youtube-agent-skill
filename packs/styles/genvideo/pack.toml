@@ -1,0 +1,31 @@
+# Style pack: genvideo, generative AI video Shorts (docs/specs/2026-12-08-generative-ai-video-spec.md §4).
+# Promoted by the owner ("Promote it") with chenab-bridge as its reference episode.
+status = "stable"
+owner_promoted_at = "2026-12-08"
+reference_episode = "2026-W50-chenab-bridge"
+engine = "engine.py:GenVideoEngine"
+reference_doc = "packs/styles/genvideo/STYLE.md"
+shorts_max_seconds = 180.0
+target_lufs = -13.0
+true_peak_max = -1.0
+max_ai_clips = 12                 # per Short; the other beats are hud / code-drawn plates
+clip_seconds = 8.0                # billed length of one generated clip
+max_rerolls_per_shot = 2
+
+[models]                          # IDs from the Gemini API pricing page, 2026-12-08
+# The project's key lists no Veo model at all (models.list, 2026-12-08): clips need Veo access first.
+hero = "veo-3.1-fast-generate-preview"
+i2v = "veo-3.1-lite-generate-preview"
+still = "gemini-nano-banana-2.1"  # listed for the key; about $0.0336 per 1K image
+
+[rates]                           # USD per billed second (video, 1080p: our Shorts are 1080x1920) or per image
+rates_checked = "2026-12-08"      # Gemini API pricing page; doctor warns past 60 days
+"veo-3.1-fast-generate-preview" = 0.12
+"veo-3.1-lite-generate-preview" = 0.08
+still = 0.0336
+
+[safe_zone]                       # Shorts UI zones, fractions of the 9:16 frame
+top = 0.14
+bottom = 0.30
+right = 0.12
+checked_roles = ["hero", "stat", "hud", "caption"]   # "backdrop" and "tag" are not checked

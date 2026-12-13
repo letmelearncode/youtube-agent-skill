@@ -1,0 +1,20 @@
+<div class="state-bar" role="list" aria-label="14-step pipeline progress">
+  {% for step in state_steps %}
+    {% if ep.state_index >= 0 and step.index < ep.state_index %}
+      {% set cls = "step-done" %}
+    {% elif ep.state_index >= 0 and step.index == ep.state_index %}
+      {% set cls = "step-current" %}
+    {% else %}
+      {% set cls = "step-pending" %}
+    {% endif %}
+    <div class="state-step {{ cls }} {% if step.gate %}step-gated{% endif %}" role="listitem" title="{{ step.index + 1 }}. {{ step.name }}">
+      <span class="step-dot"></span>
+      <span class="step-name">{{ step.name }}</span>
+      {% if step.gate %}
+        <a class="gate-marker {% if ep.approvals.get(step.gate|string) %}gate-approved{% endif %}"
+           href="/e/{{ ep_link_id }}/gate/{{ step.gate }}"
+           title="Gate {{ step.gate }} ({{ step.name }})">G{{ step.gate }}</a>
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>

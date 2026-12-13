@@ -6,7 +6,8 @@ plugin's captions read (cond = display, labelm = label), so captions draw with t
 and `filmcheck fonts` / `glyphs` see exactly what the film uses. A role the scene binds itself
 (film.fonts.bind) still wins over these files.
 
-Not yet: fetching Commons photos listed in photos.json (photos are placed in images/ by hand).
+Before the build it fetches the Commons photos photos.json lists (motion2d.commons), into images/
+with their licences, and writes their attribution into credits.md.
 """
 from __future__ import annotations
 
@@ -71,10 +72,14 @@ def fonts_match(project: Path) -> list[str]:
 
 
 def prepare(project: Path, size=(1920, 1080), scene: str = "scene.py", log=print) -> dict:
-    """Copy fonts, build the film, run lint and the glyph check over every runtime string."""
+    """Copy fonts, fetch Commons photos, build the film, run lint and the glyph check over every
+    runtime string."""
+    from motion2d.commons import fetch
     from motion2d.core.loader import build
+    from motion2d.lib.kit import is_kit
     project = Path(project).resolve()
     fonts = copy_fonts(project, log)
+    photos = fetch(project, log=log)
     film = build(project, size, scene)
     problems = list(film.lint())
     texts = film.texts(*size)
@@ -88,7 +93,8 @@ def prepare(project: Path, size=(1920, 1080), scene: str = "scene.py", log=print
         problems.append(f"number {f['text']!r} ({f['id'] or f['kind']} at {f['t']}s) has no source")
     report = {"size": list(size), "duration": film.duration, "fps": film.fps, "layout": film.layout,
               "worlds": [w.name for w in film.worlds], "transitions": len(film.transitions),
-              "texts": len(texts), "figures": len(figs), "fonts": fonts["roles"], "problems": problems}
+              "texts": len(texts), "figures": len(figs), "fonts": fonts["roles"], "photos": len(photos),
+              "kit": is_kit(film), "problems": problems}
     (project / "build.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n")
     for p in problems:
         log(f"FAIL {p}")

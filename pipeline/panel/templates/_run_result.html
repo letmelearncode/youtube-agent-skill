@@ -1,0 +1,44 @@
+{% if action_result %}
+  {% if action_result.error_message %}
+    <section class="run-result run-fail" role="alert">
+      <div class="run-result-head">
+        <span class="badge badge-red exit-nonzero">Refused</span>
+        <span class="muted">Command not executed</span>
+      </div>
+      <p class="run-error-text">{{ action_result.error_message }}</p>
+    </section>
+  {% elif action_result.result %}
+    {% set res = action_result.result %}
+    <section class="run-result {% if res.ok %}run-ok{% else %}run-fail{% endif %}" role="status">
+      <div class="run-result-head">
+        {% if res.ok %}
+          <span class="badge badge-green exit-zero">Exit {{ res.exit_code }}</span>
+        {% else %}
+          <span class="badge badge-red exit-nonzero">Exit {{ res.exit_code }}</span>
+        {% endif %}
+        <code class="cmd-preview">{{ res.cmd_display }}</code>
+      </div>
+      {% if action_result.note_echo %}
+        <p class="muted">Send-back note: {{ action_result.note_echo }}</p>
+      {% endif %}
+      {% if action_result.created_slug %}
+        <p><a class="btn btn-primary" href="/e/{{ action_result.created_slug }}">Open episode {{ action_result.created_slug }} &rarr;</a></p>
+      {% endif %}
+      {% if res.stdout %}
+        <div class="output-block">
+          <div class="output-label">stdout</div>
+          <pre class="output-stdout">{{ res.stdout }}</pre>
+        </div>
+      {% endif %}
+      {% if res.stderr %}
+        <div class="output-block">
+          <div class="output-label">stderr</div>
+          <pre class="output-stderr">{{ res.stderr }}</pre>
+        </div>
+      {% endif %}
+      {% if not res.stdout and not res.stderr %}
+        <p class="muted">(no stdout or stderr)</p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endif %}

@@ -1,0 +1,12 @@
+# genvideo eval thresholds (spec §6.3 and §8). Read by pipeline/evals for this style.
+[audio]
+target_lufs = -13.0
+lufs_tolerance = 1.0
+true_peak_max = -1.0
+lra_max = 7.0
+max_gap_in_scene = 0.45           # seconds of silence between lines in one scene
+max_gap_scene_change = 0.80
+
+[visual]
+min_ai_score = 3                  # 1-5 artifact rubric: hands, text gibberish, physics, flicker, morphing
+max_letterbox_fraction = 0.0      # clips cover the frame; no blur bands
