@@ -89,7 +89,7 @@ def test_command_order(cfg, thumbs):
     assert all(c[2:4] == ["--project", film] and "--plugin" in c for c in calls[:2])
     calls = _plugin(calls)
     assert _scripts(calls) == ["render.py", "build_sfx.py", "mix_soundtrack.py",
-                               "render.py", "burn_captions.py", "burn_captions.py"]
+                               "render.py", "burn_captions.py", "burn_captions.py", "outro.py"]
     out = ep.folder.resolve() / "out"
     assert calls[0][-1] == "--cues"
     assert calls[3][-6:] == ["--size", "1920x1080", "--out", "out/film_raw.mp4",
@@ -135,7 +135,7 @@ def test_resume_skips_done_substeps(cfg, thumbs):
         ep.mark_progress(step)
     calls = []
     run_episode(ep, cfg, runner=calls.append)
-    assert _scripts(calls) == ["render.py", "burn_captions.py", "burn_captions.py"]
+    assert _scripts(calls) == ["render.py", "burn_captions.py", "burn_captions.py", "outro.py"]
     assert ep.state == "rendered"
 
 
@@ -147,7 +147,7 @@ def test_progress_recorded_after_each_success(cfg, thumbs):
         seen.append(Episode.load(cfg, ep.folder.name).progress)
 
     run_episode(ep, cfg, runner=runner)
-    assert [len(p) for p in seen] == [0, 1, 2, 3, 4, 5, 6, 7]
+    assert [len(p) for p in seen] == [0, 1, 2, 3, 4, 5, 6, 7, 8]
 
 
 def test_rendered_episode_not_rerendered(cfg, thumbs, shorts, monkeypatch):
@@ -157,7 +157,7 @@ def test_rendered_episode_not_rerendered(cfg, thumbs, shorts, monkeypatch):
     calls = []
     _use_runner(monkeypatch, calls.append)
     assert overnight.main(["--config", _conf(cfg)]) == 0
-    assert calls == [] and thumbs == []
+    assert thumbs == [] and all("outro.py" in c[1] for c in calls)   # only the Shorts' end slide
     assert shorts == [ep.folder.name]
     assert Episode.load(cfg, ep.folder.name).state == "shorts_rendered"
 
@@ -201,7 +201,7 @@ def test_real_shorts_recorded_and_advanced(cfg, thumbs, real_shorts, monkeypatch
     seen = []
     _use_runner(monkeypatch, lambda cmd: seen.append(Episode.load(cfg, ep.folder.name).progress))
     assert overnight.main(["--config", _conf(cfg)]) == 0
-    assert [len(p) for p in seen] == [0, 0, 1, 1]  # render.py + ffmpeg per Short
+    assert [len(p) for p in seen] == [0, 0, 1, 1, 2]  # render.py + ffmpeg per Short, then the outro
     assert Episode.load(cfg, ep.folder.name).state == "shorts_rendered"
 
 
@@ -243,7 +243,7 @@ def test_killed_shorts_run_resumes(cfg, thumbs, real_shorts, monkeypatch):
     again = []
     _use_runner(monkeypatch, again.append)
     assert overnight.main(["--config", _conf(cfg)]) == 0
-    assert len(again) == 2 and Episode.load(cfg, ep.folder.name).state == "shorts_rendered"
+    assert len(again) == 3 and Episode.load(cfg, ep.folder.name).state == "shorts_rendered"
 
 
 def _conf(cfg, extra=""):
@@ -331,7 +331,8 @@ def test_step_limits_default_and_from_config(cfg, thumbs, monkeypatch):
     ep = _packaged(cfg)
     assert overnight.main(["--config", _conf(cfg)]) == 0
     assert seen == [("fonts", 30), ("glyphs", 30), ("cues", 30), ("sfx", 30), ("mix", 30), ("render", 360), ("burn", 30),
-                    ("captions", 30), ("thumbnail", 30), ("shorts", 30)]
+                    ("captions", 30), ("outro", 30), ("thumbnail", 30), ("shorts", 30),
+                    ("outro", 30)]
     seen.clear()
     _packaged(cfg, "second")
     assert overnight.main(["--config", _conf(cfg, "render_timeout_minutes = 480\n"
@@ -353,6 +354,7 @@ def test_hung_step_is_killed_recorded_and_queue_moves_on(cfg, thumbs, monkeypatc
         for step in TOOL_STEPS:
             ep.mark_progress(step)
     (cfg.plugin_dir / "scripts" / "render.py").write_text(_SLOW_RENDER)
+    monkeypatch.setattr(overnight, "outro_cmd", lambda ep, videos: [sys.executable, "-c", "pass"])
     conf = _conf(cfg, "step_timeout_minutes = 0.01\n")      # 0.6 s
     start = time.monotonic()
     assert overnight.main(["--config", conf]) == 1
@@ -393,7 +395,7 @@ def test_preflight_refuses_photo_not_prepped(cfg, thumbs, monkeypatch):
     (photos / "meta.json").write_text(json.dumps({"P01": {}, "P02": {}}))
     calls = []
     run_episode(ep, cfg, runner=calls.append)
-    assert ep.state == "rendered" and len(calls) == 8
+    assert ep.state == "rendered" and len(calls) == 9
 
 
 def test_preflight_also_guards_shorts(cfg, thumbs, real_shorts, monkeypatch):

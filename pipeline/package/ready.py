@@ -11,6 +11,8 @@ it needs out/shorts/short1.mp4, out/captions.srt, meta/shorts_upload.json (valid
 upload_shorts.problems), meta/description.md, meta/tags.txt and film/credits.md, with the credits
 in both the description and the Short's upload description; no title.txt, chapters or thumbnail.
 A genvideo episode that does not disclose synthetic media is refused (defence in depth).
+Every video it ships (out/final.mp4, out/shorts/short*.mp4) must end on the outro, the end slide
+with its voice-over, with a current marker (pipeline.outro).
 
     python -m pipeline.package.ready --episode <slug> [--config PATH]
 """
@@ -64,6 +66,8 @@ def _chapter_problems(lines: list[str]) -> list[str]:
 
 def _common(ep: Episode, required: tuple, text_files: tuple) -> list[str]:
     problems = [f"missing file: {rel}" for rel in required if not (ep.folder / rel).is_file()]
+    from pipeline import outro      # every shipped video ends on the end slide with its voice-over
+    problems += outro.missing(ep)
     # An experimental pack is never shipped (gate 3 refuses it too; this catches a hand-edited state).
     problems += [f"profile: {p.label()} is experimental and cannot be uploaded"
                  for p in ep.profile().packs() if p.status == "experimental"]
