@@ -25,7 +25,8 @@ from pathlib import Path
 from pipeline.config import Config, load_config
 
 MIN_FREE_BYTES = 20 * 1024**3
-INFORMATIONAL = {"elevenlabs_key", "gemini_key", "api_audit", "genvideo_rates", "motion2d", "episodes"}
+INFORMATIONAL = {"elevenlabs_key", "gemini_key", "api_audit", "genvideo_rates", "motion2d", "episodes",
+                 "render_size"}
 SHOW_FIX = {"packs"}          # printed even when ok: which packs exist and which are experimental
 PIPELINE_VENV_PYTHON = Path("~/.venvs/yt-pipeline/bin/python")
 RATES_MAX_AGE_DAYS = 60
@@ -121,6 +122,25 @@ def _disk_check(cfg: Config) -> Check:
                  "python -m pipeline.archive --all (a dry run; add --yes to delete)")
 
 
+def _render_size_check(cfg: Config) -> Check:
+    """INFO for the default; WARN when a bigger frame is set and the disk is short for it. A 4K film is four
+    times the pixels (a 1080p final was about 1 GB) and renders about four times slower, overnight."""
+    from pipeline.config import DEFAULT_RENDER_SIZE
+    if cfg.render_size == DEFAULT_RENDER_SIZE:
+        return Check("render_size", True, "")
+    probe = cfg.episodes_dir
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    free = shutil.disk_usage(probe).free
+    need = 40 * 1024**3
+    if free >= need:
+        return Check("render_size", True, f"{cfg.render_size}: sharper upload, about 4x the render time and disk")
+    return Check("render_size", True,
+                 f"render_size = {cfg.render_size} needs about 40 GB free ({free / 1024**3:.1f} GB at {probe}); "
+                 "free space with python -m pipeline.archive --all, or set render_size back to 1920x1080",
+                 warn=True)
+
+
 def _episodes_check(cfg: Config) -> Check:
     """WARN when the channel has uploads but no episode folder is where the config says. The folders
     were moved by hand once (13 Dec 2026) and the daily job and retention reports went blind."""
@@ -202,6 +222,7 @@ def checks(cfg: Config) -> list[Check]:
         _genvideo_rates_check(),
         _disk_check(cfg),
         _episodes_check(cfg),
+        _render_size_check(cfg),
         _api_audit_check(cfg),
         _packs_check(),
         _motion2d_check(cfg),

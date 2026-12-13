@@ -11,8 +11,8 @@ def by_name(cfg):
 def test_check_names(cfg):
     assert [c.name for c in doctor.checks(cfg)] == [
         "ffmpeg", "plugin", "cinematic_python", "pipeline_python", "config_file",
-        "oauth_token", "elevenlabs_key", "gemini_key", "genvideo_rates", "disk_space", "episodes", "api_audit",
-        "packs", "motion2d",
+        "oauth_token", "elevenlabs_key", "gemini_key", "genvideo_rates", "disk_space", "episodes", "render_size",
+        "api_audit", "packs", "motion2d",
     ]
 
 
@@ -164,3 +164,24 @@ def test_motion2d_check_is_informational(cfg, tmp_path):
     assert c.ok and c.warn and "skia" in c.fix
     c = doctor._motion2d_check(cfg, run=lambda *a, **k: SimpleNamespace(returncode=0))
     assert c.ok and not c.warn
+
+
+def test_render_size_check_is_quiet_at_1080p(cfg):
+    c = by_name(cfg)["render_size"]
+    assert c.ok and not c.warn and c.fix == ""
+
+
+def test_render_size_4k_warns_when_the_disk_is_short_and_says_so_when_it_is_not(cfg, monkeypatch):
+    cfg.render_size = "3840x2160"
+
+    class Free:
+        def __init__(self, gb):
+            self.free = gb * 1024**3
+
+    monkeypatch.setattr(doctor.shutil, "disk_usage", lambda p: Free(12))
+    c = by_name(cfg)["render_size"]
+    assert c.ok is True and c.warn is True                       # informational: never fails the run
+    assert "40 GB" in c.fix and "12.0 GB" in c.fix and "pipeline.archive" in c.fix
+    monkeypatch.setattr(doctor.shutil, "disk_usage", lambda p: Free(60))
+    c = by_name(cfg)["render_size"]
+    assert c.ok and not c.warn and "3840x2160" in c.fix
