@@ -5,9 +5,10 @@ any required check fails; elevenlabs_key and api_audit are informational and nev
 fail the run. api_audit says WARN when api_audited = true but there is no
 lock-test record (<config_dir>/api-lock-test.md): docs/api-audit/README.md says to
 set the flag only after the lock test or an approved audit, and the record is how
-a later session (or another agent) can tell that happened. packs validates every pack under
-packs/ (pipeline.profile): a broken pack fails, and experimental packs and folders that are
-not packs yet are reported.
+a later session (or another agent) can tell that happened. The episodes check WARNs when the latest
+analytics snapshot lists uploads but episodes_dir holds no episode folder (they were moved by hand).
+packs validates every pack under packs/ (pipeline.profile): a broken pack fails, and experimental
+packs and folders that are not packs yet are reported.
 
     python -m pipeline.doctor [--config PATH]
 """
@@ -21,7 +22,7 @@ from pathlib import Path
 from pipeline.config import Config, load_config
 
 MIN_FREE_BYTES = 20 * 1024**3
-INFORMATIONAL = {"elevenlabs_key", "api_audit"}
+INFORMATIONAL = {"elevenlabs_key", "api_audit", "episodes"}
 SHOW_FIX = {"packs"}          # printed even when ok: which packs exist and which are experimental
 PIPELINE_VENV_PYTHON = Path("~/.venvs/yt-pipeline/bin/python")
 
@@ -77,7 +78,25 @@ def _disk_check(cfg: Config) -> Check:
     free = shutil.disk_usage(probe).free
     ok = free >= MIN_FREE_BYTES
     return Check("disk_space", ok, "" if ok else
-                 f"{free / 1024**3:.1f} GB free at {probe}; need >= 20 GB")
+                 f"{free / 1024**3:.1f} GB free at {probe}; need >= 20 GB. Free space with "
+                 "python -m pipeline.archive --all (a dry run; add --yes to delete)")
+
+
+def _episodes_check(cfg: Config) -> Check:
+    """WARN when the channel has uploads but no episode folder is where the config says. The folders
+    were moved by hand once (13 Dec 2026) and the daily job and retention reports went blind."""
+    from pipeline import analytics
+    folders = ([d for d in cfg.episodes_dir.iterdir() if (d / "state.json").is_file()]
+               if cfg.episodes_dir.is_dir() else [])
+    snap = analytics.latest(cfg)
+    uploads = len(snap["videos"]) if snap else 0
+    if folders or not uploads:
+        return Check("episodes", True, "")
+    return Check("episodes", True,
+                 f"no episode folders in {cfg.episodes_dir}, but the channel has {uploads} videos "
+                 f"(analytics snapshot {snap['pulled']}). Moved? Restore them or point episodes_dir in "
+                 "config.toml at them: the daily job, retention reports and re-renders need them",
+                 warn=True)
 
 
 def _packs_check() -> Check:
@@ -122,6 +141,7 @@ def checks(cfg: Config) -> list[Check]:
         Check("elevenlabs_key", True,
               "" if elevenlabs_key(cfg) else "needed only for clone weeks"),
         _disk_check(cfg),
+        _episodes_check(cfg),
         _api_audit_check(cfg),
         _packs_check(),
     ]
