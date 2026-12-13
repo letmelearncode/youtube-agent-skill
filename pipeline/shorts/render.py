@@ -23,9 +23,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from pipeline import profile
 from pipeline.config import Config, load_config
 from pipeline.episode import Episode, EpisodeError
-from pipeline.film import Runner, default_runner, film_cmd
+from pipeline.film import Runner, default_runner
 
 # "native": the plugin renders 1080x1920 itself (scene.py reframes for portrait).
 # "crop":   render 1920x1080, then blurred-background letterbox to 1080x1920.
@@ -147,9 +148,8 @@ def _commands(ep: Episode, cfg: Config, n: int, span: dict) -> list[list[str]]:
     raw, final, card = shorts / f"short{n}_raw.mp4", shorts / f"short{n}.mp4", shorts / f"short{n}_hook.png"
     vw, vh = (int(v) for v in vertical_size().split("x"))
     size = vertical_size() if MODE == "native" else _landscape_size()
-    render = film_cmd(cfg, "render.py", project,
-                      "--t0", f"{span['t0']:g}", "--t1", f"{span['t1']:g}",
-                      "--size", size, "--out", str(raw), "--audio", _MIX)
+    engine = profile.load(ep).engine(cfg)
+    [(_, render)] = engine.render(project, raw, size, t0=float(span["t0"]), t1=float(span["t1"]), audio=_MIX)
     burn = f"overlay=(W-w)/2:(H-h)/2:enable='lt(t,{HOOK_SECONDS:g})'"
     if MODE == "native":
         graph = f"[0:v][1:v]{burn}[v]"

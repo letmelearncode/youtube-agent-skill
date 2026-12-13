@@ -23,6 +23,7 @@ from pipeline.youtube import upload
 
 PLUGIN = DEFAULT_PLUGIN_DIR.expanduser()
 CPY = DEFAULT_CINEMATIC_PYTHON.expanduser()
+REPO = Path(__file__).resolve().parent.parent
 
 pytestmark = [
     pytest.mark.e2e,
@@ -125,6 +126,20 @@ def test_template_episode_end_to_end(tmp_path, monkeypatch):
     (meta / "thumbnail.json").write_text(json.dumps({"text": "CHERRY TO CUP", "t": min(3.0, total - 1)}))
     (meta / "shorts.json").write_text(json.dumps([{"t0": t0, "t1": t0 + SPAN, "hook": "Every cup starts as a cherry"}]))
     ep.advance("packaged")
+
+    # The frames check through the documentary engine's items_at, on the real film: it must run and
+    # judge every sampled moment (the template may or may not clip at 9:16; both are a verdict).
+    out = subprocess.run([sys.executable, "-m", "pipeline.filmcheck", "frames", "--episode", ep.folder.name,
+                          "--config", str(config_path)], capture_output=True, text=True, cwd=REPO)
+    assert out.returncode in (0, 1), out.stdout + out.stderr
+    assert out.stdout.startswith(("ok ", "FAIL short 1")), out.stdout
+    moments = subprocess.run([str(CPY),
+        str(REPO / "tools" / "film" / "items_at.py"), "--project", str(film.resolve()),
+        "--plugin", str(PLUGIN / "scripts"), "--t", f"{t0:g},{t0 + 1:g}", "--size", "1080x1920"],
+        capture_output=True, text=True, check=True).stdout.splitlines()
+    first = json.loads(moments[0])
+    assert len(moments) == 2 and len(first["view"]) == 4
+    assert any(i["role"] == "item" and len(i["rect"]) == 4 for i in first["items"]), first
 
     # Overnight render (main renders the film, the thumbnail and the Shorts).
     assert overnight.main(["--config", str(config_path), "--episode", ep.folder.name]) == 0

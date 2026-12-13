@@ -72,5 +72,8 @@ class CinematicEngine:
         return [("burn", self._film("burn_captions.py", project, "--video", str(video),
                                     "--audio", str(audio), "--out", str(out)))]
 
-    def items_at(self, project: Path, t: float, size: str) -> list[Step]:
-        return [("items", tool_cmd(self.cfg, "items_at.py", project, "--t", f"{t:g}", "--size", size))]
+    def items_at(self, project: Path, t, size: str) -> list[Step]:
+        """One moment, or an iterable of them; the tool prints one JSON line per moment."""
+        times = [t] if isinstance(t, (int, float)) else list(t)
+        joined = ",".join(f"{float(v):g}" for v in times)
+        return [("items", tool_cmd(self.cfg, "items_at.py", project, "--t", joined, "--size", size))]

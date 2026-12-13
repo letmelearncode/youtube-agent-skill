@@ -89,7 +89,16 @@ def test_items_scale_with_the_render_size(project):
 def test_items_inside_a_transition_come_from_both_worlds(project):
     d = _items(project, 5.1, "1920x1080")
     assert {i["world"] for i in d["items"]} >= {"mill", "growth"}
-    assert d["screen_speed"] == float("inf") or d["screen_speed"] > 1e9
+    # a transition counts as moving: no finite speed (null keeps the line strict JSON), not settled
+    assert d["screen_speed"] is None and d["settled"] is False
+
+
+def test_items_take_several_moments_one_line_each(project):
+    r = cli("items", "--times", "1,2.6", "--size", "1080x1920", project=project)
+    assert r.returncode == 0, r.stderr
+    lines = [json.loads(x) for x in r.stdout.splitlines()]
+    assert [d["t"] for d in lines] == [1.0, 2.6] and lines[0]["view"] == [0, 0, 1080, 1920]
+    assert all(isinstance(d["settled"], bool) for d in lines)
 
 
 def test_portrait_build_uses_the_portrait_layout(project):

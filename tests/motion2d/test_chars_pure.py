@@ -127,8 +127,24 @@ def test_deterministic_blink_and_cast_presets():
     assert min(vals) < 0.3
 
     assert len(cast.PRESETS) >= 8
-    spec = cast.get_spec("jamshedji")
-    assert spec.name == "Jamshedji"
+    spec = cast.get_spec("vikram")
+    assert spec.name == "Vikram"
     assert spec.clothes in cast.CLOTHES
     assert spec.headwear in cast.HEADWEAR
     assert 0 <= spec.skin <= 4 and 0 <= spec.hair_color <= 4
+
+
+def test_head_scale_enlarges_the_head_only():
+    base = rig.proportions_for("average", 1.0)
+    big = rig.proportions_for("average", 1.0, head_scale=1.25)
+    assert big.head_h == pytest.approx(base.head_h * 1.25) and big.head_w == pytest.approx(base.head_w * 1.25)
+    assert (big.leg_height, big.torso_w, big.upper_arm_len) == (base.leg_height, base.torso_w, base.upper_arm_len)
+    assert cast.CharacterSpec(name="x").head_scale == 1.25          # the owner's default, 2026-12-08
+    with pytest.raises(ValueError):
+        cast.CharacterSpec(name="x", head_scale=2.0)
+
+
+def test_glasses_are_a_cue_and_presets_are_generic():
+    wearing = [k for k, s in cast.PRESETS.items() if s.glasses != "none"]
+    assert 2 <= len(wearing) <= 3, wearing
+    assert "jamshedji" not in cast.PRESETS and "jamsetji" not in cast.PRESETS

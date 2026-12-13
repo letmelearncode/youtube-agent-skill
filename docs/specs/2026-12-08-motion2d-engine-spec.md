@@ -401,6 +401,44 @@ failed. The 16:9 world is wider than a phone frame, so items clip at the sides.
    calls `engine.render(..., size="1080x1920", t0, t1)` instead of the plugin's `render.py`. The
    hook-card overlay stays.
 
+### 6.1 The blueprint theme and the Shorts text kit (added 2026-12-08, owner's yes)
+
+Reference: the @explainaryy Short "What Happens When a Train Travels at 320 km/h?" (150 s, 9:16),
+analysed on 2026-12-08. Its flat diagram scenes and its on-screen text system are in motion2d's
+reach and are adopted. Its low-poly 3D scenes are not: they need a 3D renderer, which v1 leaves
+out (§1).
+
+**The `blueprint` theme.** A dark navy ground with a faint grid (an optional backdrop node,
+`Grid(spacing, alpha)`, drawn in screen-stable world units), paper-white line art, and three
+signal colours with fixed meanings: lime = good, the fix, the answer; red = bad, danger, the
+problem; amber = neutral, a measure. The roles map as `good` = lime, `bad` = red, `accent` = amber,
+so library charts keep their meaning. Glow is allowed only as one soft halo around a signal-coloured
+stroke (a blurred copy under it), never on text and never a gradient fill (§2 rule 1 holds).
+
+**The Shorts text kit** (`motion2d/lib/kit.py`), HUD nodes in the portrait design frame:
+- `SectionTag("THE TRACK")`: top left, mono font, small, with a dot in `good`. It changes at each
+  section (world), so it is the chapter marker.
+- `StatusTag("STONES", "FLYING", tone="bad")`: top right, a tiny mono label over a status word in
+  the tone's colour. It changes on a beat, and its change is a cue (`tick`).
+- `Headline`: the narration, cut into phrases of 2–7 words, two lines at most, white with one
+  keyword per phrase in a tone colour, big bold sans (display role, at least 6% of frame height).
+  Each phrase appears on its first spoken word (doc.W) and is replaced, not faded, by the next.
+  A sentence split across shots carries ellipses at the break ("…the stones under the track…",
+  "…fly up…"). The phrases and keywords come from a `headlines` list in the scene, checked
+  against `timing.json` so every phrase is words the narrator actually says.
+- `Pill("500 KM", tone)`: the in-diagram label, mono font in a dark rounded pill with a tone dot.
+- The handle watermark sits bottom centre inside the caption-free band YouTube's UI leaves.
+
+**Placement and captions.** The section and status tags sit in the top 14% (they are not heroes
+or numbers, so the safe-zone rule in item 3 allows them); the headline sits from 15% to 30% of the
+height. In a kit Short the headline IS the caption, so `captions()` burns no bottom captions for
+it (it writes the SRT only), and `glyphs` still covers every phrase through `texts`. The bottom 30%
+stays free, as item 3 requires.
+
+**Checks.** A lint fails: a phrase longer than 7 words or over two lines at the design size; a
+phrase on screen for less than 0.8 s; a tone colour used against its meaning on a sourced number
+(a fall shown in `good`); more than one coloured keyword in a phrase.
+
 ## 7. The existing checks and evals on motion2d
 
 ### 7.1 `pipeline.filmcheck`
@@ -409,7 +447,7 @@ failed. The 16:9 world is wider than a phone frame, so items clip at the sides.
 | --- | --- | --- |
 | `fonts` | `export_fonts.py`: copies the scene's patched font roles into `film/fonts/` for the captions | `prepare` already copies the pack's fonts into `film/fonts/`. `filmcheck fonts` calls the engine's `prepare` font step (or verifies that the copied files match the pack's), so the captions draw with the same files the scene draws with |
 | `glyphs` | `check_glyphs.py`: captions, the `script.json` strings and the scene's string *literals* (AST) against each role's font | **stronger:** motion2d has a `texts` command that builds the film and returns every string the film will draw (literals *and* runtime strings: counter values at every landing, formatted currency, chart labels), each with its role. `check_glyphs` uses that list for motion2d. The AST pass would miss `f"₹{v:,}"`; this one does not |
-| `frames` | `check_frames.py`: rebuilds the film in portrait and computes item rectangles with the plugin's internals | calls `engine.items_at` at each `--step` inside the spans of `meta/shorts.json`, skips unsettled moments with `screen_speed`, and applies the same `pipeline.filmcheck.clipped()` rule (4% tolerance, 15% minimum visible). Plus the Shorts safe-zone rule of §6.3 |
+| `frames` | (built, profiles follow-up) every style: `engine.items_at` for all sampled moments in one call, judged in `pipeline.filmcheck`; documentary's is `tools/film/items_at.py` | calls `engine.items_at` at each `--step` inside the spans of `meta/shorts.json`, skips unsettled moments with `screen_speed`, and applies the same `pipeline.filmcheck.clipped()` rule (4% tolerance, 15% minimum visible). Plus the Shorts safe-zone rule of §6.3 |
 
 `pipeline/filmcheck.py` dispatches on `profile.style`. The pure-Python geometry and text functions it
 already has are reused, not copied.
@@ -546,7 +584,9 @@ else.
    Exit: a "cast sheet" film (eight characters, every pose) reviewed by the owner. This is the
    phase where the look is won or lost, so it gets the owner's eye before anything else depends
    on it.
-4. **Integration.** Transitions, morph, portrait layouts and safe zones, the pack and adapter,
+4. **Integration.** Transitions, morph, portrait layouts and safe zones, the `blueprint` theme and
+   the Shorts text kit (§6.1, with a 60-90 s kit Short template rebuilt from the explainer's
+   material), the pack and adapter,
    `filmcheck` dispatch and the `idle`/`safe` checks, the overnight plan and Shorts calling the
    engine, `cues` (per the owner's answer to §13 Q1), `doctor`, the `AGENTS.md` and yt-week
    sections. Exit: the end-to-end test, and a documentary episode rebuilt with an identical plan

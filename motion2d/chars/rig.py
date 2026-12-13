@@ -100,14 +100,17 @@ class RigProportions:
         return self.leg_height + self.spine_len + self.chest_len + self.neck_len + self.head_h
 
 
-def proportions_for(build: str = "average", height: float = 1.0) -> RigProportions:
-    """Build proportional dimensions in world units (1000 units tall at height=1.0)."""
+def proportions_for(build: str = "average", height: float = 1.0, head_scale: float = 1.0) -> RigProportions:
+    """Build proportional dimensions in world units (1000 units tall at height=1.0).
+
+    head_scale enlarges the head alone (CharacterSpec's default is 1.25, the owner's choice of
+    2026-12-08: faces read at 1080p and in Shorts); the body below the neck does not change."""
     p = BUILD_PRESETS.get(build, BUILD_PRESETS["average"])
     s = float(height)
     w = p["w"]
     lb = p["limb"]
     hd = p["head"]
-    # Keep total vertical sum = 1000 * s: 490 legs + 255 torso + 35 neck + 220 head.
+    # Total vertical sum = 1000 * s at head_scale 1: 490 legs + 255 torso + 35 neck + 220 head.
     return RigProportions(
         scale=s,
         torso_w=116.0 * s * w,
@@ -125,8 +128,8 @@ def proportions_for(build: str = "average", height: float = 1.0) -> RigProportio
         spine_len=110.0 * s,
         chest_len=145.0 * s,
         neck_len=35.0 * s,
-        head_h=220.0 * s,
-        head_w=174.0 * s * hd,
+        head_h=220.0 * s * head_scale,
+        head_w=174.0 * s * hd * head_scale,
         limb_r=23.0 * s * lb,
     )
 

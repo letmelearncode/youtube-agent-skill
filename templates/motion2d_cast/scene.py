@@ -14,7 +14,7 @@ from motion2d.core.node import Rect, Text
 from motion2d.lib.icons import Icon
 from motion2d.lib.shapes import Badge, Box, Ribbon, SourceTag
 
-CAST_NAMES = ("jamshedji", "ananya", "harpreet", "meera", "kenji", "lin", "arthur", "zoya")
+CAST_NAMES = ("vikram", "ananya", "harpreet", "meera", "kenji", "lin", "arthur", "zoya")
 ALL_POSES = (
     "idle", "stand_proud", "point", "wave", "cheer", "shrug", "think", "facepalm",
     "sit", "type", "hold", "count_money", "slump", "run", "handshake",
@@ -50,13 +50,12 @@ def _poses_world(film: Film, doc):
         c = Cast.person(name, x=x, y=750, scale=0.46, hero=(idx == 1), id=f"pose-{name}")
         w.add(c)
         acts = []
-        for j in range(len(ALL_POSES)):
-            p_name = ALL_POSES[(idx + j) % len(ALL_POSES)]
+        for j, p_name in enumerate(ALL_POSES):      # all eight strike the same pose: the badge names it
             acts.append((t_start + j * step, "pose", p_name))
         c.act(acts)
         w.add(Text(c.spec.name, x, 795, 38, font="label", fill="ink"))
 
-    # Show crisp current pose label badges at the top for each cycle
+    # The badge names the pose every character is showing
     for j, p_name in enumerate(ALL_POSES):
         t0 = t_start + j * step
         t1 = t_start + (j + 1) * step if j + 1 < len(ALL_POSES) else doc.E(4) + 1.0
@@ -108,11 +107,11 @@ def _acting_world(film: Film, doc):
         (doc.L(7) + 1.0, "say", doc.L(7) + 5.0),
     ])
 
-    p1 = w.add(Cast.person("jamshedji", x=1535, y=750, scale=0.46, facing=1, id="act-jamshedji"))
-    p2 = w.add(Cast.person("arthur", x=1665, y=750, scale=0.46, facing=-1, id="act-arthur"))
+    p1 = w.add(Cast.person("vikram", x=1510, y=750, scale=0.46, facing=1, id="act-vikram"))
+    p2 = w.add(Cast.person("arthur", x=1690, y=750, scale=0.46, facing=-1, id="act-arthur"))
     t_hs = doc.L(7) + 0.2
     p1.act([(t_hs, "shake_hands", "act-arthur"), (t_hs + 1.2, "expression", "happy")])
-    p2.act([(t_hs, "shake_hands", "act-jamshedji"), (t_hs + 1.2, "expression", "happy")])
+    p2.act([(t_hs, "shake_hands", "act-vikram"), (t_hs + 1.2, "expression", "happy")])
 
     w.shot(doc.L(6), 960, 500, 1.0).shot(doc.L(7), 960, 500, 1.04)
     return w
