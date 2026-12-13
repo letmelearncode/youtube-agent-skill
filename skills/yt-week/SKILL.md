@@ -404,6 +404,11 @@ $PY -m pipeline.youtube.upload_shorts --episode <slug> --live   # only if the ow
 Without the API, the owner uploads `out/shorts/short*.mp4` in Studio with the text from
 `meta/shorts_upload.json`. Either way, the owner sets each Short's related video in Studio.
 
+Disk: each episode takes 2 to 3 GB. After the upload, `$PY -m pipeline.archive --episode <slug>`
+lists the render scratch it would remove (a dry run; `--yes` deletes) and keeps everything a re-render
+needs. `--final` also removes the uploaded videos, only once the episode is published. Do not move
+episode folders by hand: the daily job and retention reports read them where `episodes_dir` says.
+
 Publishing is the owner's step in Studio, after Gate 3, Thursday by the rhythm. The daily job
 (`python -m pipeline.daily`) notices it and pulls retention 72 hours later.
 

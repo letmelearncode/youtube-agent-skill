@@ -72,7 +72,8 @@ necessary, not sufficient:
 | `python -m pipeline.analytics pull` then `report` | Monday, and nightly in the daily job | which films leak and where; kept outside the episode folders |
 | `python -m pipeline.hook --episode <slug>` | before Gate 1 (`approve 1` runs it too) | a flashback or channel intro in the first 30 s; warns on a WEAK hook |
 | `python -m pipeline.package.ready --episode <slug>` | after Gate 3 | anything over YouTube's limits |
-| `python -m pipeline.doctor` | every session | setup problems; WARN when `api_audited` is true with no lock-test record |
+| `python -m pipeline.doctor` | every session | setup problems; WARN when `api_audited` is true with no lock-test record, or when the channel has uploads but `episodes_dir` holds no episode |
+| `python -m pipeline.archive --episode <slug>` (dry run; `--yes` deletes, `--final` also the uploaded videos) | after upload, when disk is short | 2-3 GB of render scratch per episode; keeps the scene, audio, script and meta so a film can still be re-rendered |
 
 ## Quality evals: scores, not gates
 
@@ -137,6 +138,7 @@ $PY -m pipeline.profile list                # every pack and its status
 | 2026-W50 | Shorts letterboxed in a blur band, then clipped in native mode | the portrait layout plus `filmcheck frames` |
 | 2026-W50 | a Gemini key hard-coded in a repo file | the pre-commit key scan |
 | 2026-W50 | `api_audited = true` contradicting its own comment | `doctor` WARN until `api-lock-test.md` exists |
+| 2026-W50 | episode folders moved by hand to free a full disk; the daily job and retention reports went blind (13 Dec) | `pipeline.archive` (frees disk without moving anything) and the `doctor` episodes WARN; analytics now live outside the folders (`pipeline.analytics`) |
 | 2026-W50 | the Tata film lost 55% of viewers by 0:10 and most of the rest at its 0:20 backstory (YouTube Analytics, 13 Dec; 54 views, mostly from the subscriber feed, so a hint, not proof) | `pipeline.hook`, also run by `approve 1` |
 
 Add a row whenever the owner rejects something at a gate, and, where code can catch it, a check.
