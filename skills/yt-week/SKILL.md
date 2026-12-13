@@ -88,9 +88,14 @@ by state. Never skip a state; `advance` only moves one step.
 
 Run this when the owner starts the week with no open `proposed` episodes.
 
-1. Read the last four `reports/retention.txt` across `episodes/*/reports/` (newest four by folder
-   name). Pull out the pattern: where people left, which hooks held. If fewer than four exist, say
-   how many you found.
+1. Read the channel's numbers: `$PY -m pipeline.analytics pull` then `$PY -m pipeline.analytics
+   report` (the daily job also pulls a snapshot each night, into `~/.config/yt-pipeline/analytics/`,
+   which survives when episode folders are moved). Read, per video: views, average share watched,
+   percent still watching at 0:10 / 0:30 / 1:00 (target 65% at 0:10), and how much came from the
+   subscriber feed and from paid promotion. A video with paid views mixed in, or fewer than 20
+   views, says little about its hook. Then read the last four `reports/retention.txt` across
+   `episodes/*/reports/` if they exist. Pull out the pattern: where people left, which hooks held.
+   Impressions and click-through rate are not in the API; ask the owner for them from Studio.
 2. Run `/yt-viral` for the niche: business case studies, India and Asia angle, global audience.
 3. Propose **four topics**. For each: the angle, **the one turning point** of the story, and why it
    fits this channel and what the retention reports said. No invented numbers.
@@ -407,6 +412,11 @@ $PY -m pipeline.youtube.upload_shorts --episode <slug> --live   # only if the ow
 
 Without the API, the owner uploads `out/shorts/short*.mp4` in Studio with the text from
 `meta/shorts_upload.json`. Either way, the owner sets each Short's related video in Studio.
+
+Disk: each episode takes 2 to 3 GB. After the upload, `$PY -m pipeline.archive --episode <slug>`
+lists the render scratch it would remove (a dry run; `--yes` deletes) and keeps everything a re-render
+needs. `--final` also removes the uploaded videos, only once the episode is published. Do not move
+episode folders by hand: the daily job and retention reports read them where `episodes_dir` says.
 
 Publishing is the owner's step in Studio, after Gate 3, Thursday by the rhythm. The daily job
 (`python -m pipeline.daily`) notices it and pulls retention 72 hours later.

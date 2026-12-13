@@ -10,7 +10,7 @@ def by_name(cfg):
 def test_check_names(cfg):
     assert [c.name for c in doctor.checks(cfg)] == [
         "ffmpeg", "plugin", "cinematic_python", "pipeline_python", "config_file",
-        "oauth_token", "elevenlabs_key", "disk_space", "api_audit", "packs",
+        "oauth_token", "elevenlabs_key", "disk_space", "episodes", "api_audit", "packs",
     ]
 
 
@@ -94,3 +94,31 @@ def test_api_audit_true_without_lock_record_warns(cfg, capsys):
 def test_api_audit_false_is_plain_info(cfg):
     c = by_name(cfg)["api_audit"]
     assert c.warn is False and "manual" in c.fix
+
+
+def _snapshot(cfg, videos=2):
+    from pipeline import analytics
+    analytics.save(cfg, {"pulled": "2026-12-13", "channel": {}, "videos": [{"id": str(i)} for i in range(videos)]})
+
+
+def test_episodes_check_is_quiet_without_a_snapshot_or_with_folders(cfg):
+    c = by_name(cfg)["episodes"]
+    assert c.ok and not c.warn and c.fix == ""                       # nothing known about the channel
+    _snapshot(cfg)
+    (cfg.episodes_dir / "2026-W50-x").mkdir(parents=True)
+    (cfg.episodes_dir / "2026-W50-x" / "state.json").write_text("{}")
+    assert not by_name(cfg)["episodes"].warn
+
+
+def test_episodes_check_warns_when_the_channel_has_videos_but_no_episodes(cfg):
+    _snapshot(cfg, videos=7)
+    c = by_name(cfg)["episodes"]
+    assert c.ok is True and c.warn is True                          # informational: never fails the run
+    assert "7 videos" in c.fix and str(cfg.episodes_dir) in c.fix and "Moved?" in c.fix
+    cfg.episodes_dir.mkdir(parents=True)                             # an empty folder is the same
+    assert by_name(cfg)["episodes"].warn is True
+
+
+def test_low_disk_hint_points_at_the_archive_command(cfg, monkeypatch):
+    monkeypatch.setattr(doctor.shutil, "disk_usage", lambda p: type("U", (), {"free": 1024**3})())
+    assert "pipeline.archive" in by_name(cfg)["disk_space"].fix
