@@ -222,6 +222,9 @@ def test_dry_run_reads_api_and_changes_nothing(cfg, monkeypatch, capsys):
     monkeypatch.setattr(daily.auth, "analytics", lambda c, **kw: kwargs.append(kw) or analytics)
     monkeypatch.setattr(daily.retention, "duration", lambda p: 600.0)
     monkeypatch.setattr(daily, "_log", lambda *a: pytest.fail("daily.log written"))
+    # main() reads the real clock, but the episodes' published_at are NOW minus 10 h and 100 h:
+    # freeze the clock, or "published 10 h ago" is more than 72 h old once the real date moves on
+    monkeypatch.setattr(daily, "datetime", type("Frozen", (datetime,), {"now": classmethod(lambda cls, tz=None: NOW)}))
     assert daily.main(["--dry-run"]) == 0
     out = capsys.readouterr().out.splitlines()
     assert all(line.startswith("DRY RUN ") for line in out)
