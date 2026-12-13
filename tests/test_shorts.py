@@ -51,7 +51,7 @@ def test_span_ending_exactly_at_film_length():
 
 
 def test_just_outside_limits_still_rejected():
-    assert validate_spans([_span(0, 14.99)], 100.0) and validate_spans([_span(0, 60.01)], 100.0)
+    assert validate_spans([_span(0, 14.99)], 100.0) and validate_spans([_span(0, 180.01)], 300.0)
 
 
 def test_span_too_short():
@@ -59,9 +59,10 @@ def test_span_too_short():
     assert "short 1" in msg and "at least 15" in msg
 
 
-def test_span_over_60():
-    [msg] = validate_spans([_span(0, 60.5)], FILM_LEN)
-    assert "short 1" in msg and "at most 60" in msg
+def test_span_up_to_180_is_allowed_and_over_it_is_not():
+    assert validate_spans([_span(0, 180.0)], 300.0) == []           # YouTube's 3-minute Shorts
+    [msg] = validate_spans([_span(0, 180.1)], 300.0)
+    assert "short 1" in msg and "at most 180" in msg
 
 
 def test_span_past_end():
@@ -76,7 +77,7 @@ def test_span_negative_start_and_inverted():
 
 
 def test_all_problems_listed_with_span_numbers():
-    problems = validate_spans([_span(0, 5), _span(10, 40), _span(0, 90), _span(95, 120)], FILM_LEN)
+    problems = validate_spans([_span(0, 5), _span(10, 40), _span(-5, 30), _span(95, 120)], FILM_LEN)
     assert [p.split(":")[0] for p in problems] == ["short 1", "short 3", "short 4"]
 
 

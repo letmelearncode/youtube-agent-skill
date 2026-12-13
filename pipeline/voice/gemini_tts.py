@@ -205,7 +205,7 @@ _VISUAL_TENSION_RE = re.compile(
     re.IGNORECASE,
 )
 _NUMBER_RE = re.compile(
-    r"(?:\b(?:\d+|percent|crore|lakh|rupees?|dollars?|euros?|thousand|million|billion|trillion|"
+    r"(?:[\u0966-\u096F]+|\b(?:\d+|percent|crore|lakh|rupees?|dollars?|euros?|thousand|million|billion|trillion|"
     r"hundred|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|double|triple)\b|[$%€£₹])",
     re.IGNORECASE,
 )
@@ -332,8 +332,11 @@ def classify_beat(
     return base
 
 
-def shape_text(text: str, beat: str, use_tags: bool = True) -> str:
-    """Insert subtle Gemini-supported pause/breath cues without altering spoken words."""
+def shape_text(text: str, beat: str, use_tags: bool = True, tight: bool = False) -> str:
+    """Insert subtle Gemini-supported pause/breath cues without altering spoken words.
+
+    tight (the "short" presentation): a Short keeps zero drag, so only a colon reveal gets a
+    pause; no setup-sentence pause and no breath. The Devanagari danda (। ॥) ends a sentence too."""
     if not use_tags:
         return text
     out = text
@@ -341,9 +344,12 @@ def shape_text(text: str, beat: str, use_tags: bool = True) -> str:
     if ": " in out and "<short pause>" not in out:
         out = re.sub(r":\s+", ": <short pause> ", out, count=1)
 
+    if tight:
+        return out
+
     # 2. Pause after a short punchy setup sentence (e.g. "Here is the thing. ...").
     if "<short pause>" not in out:
-        m = re.match(r"^([^.!?]{4,32}[.!?])\s+(\S.*)$", out)
+        m = re.match(r"^([^.!?।॥]{4,32}[.!?।॥])\s+(\S.*)$", out)
         if m:
             out = f"{m.group(1)} <short pause> {m.group(2)}"
 
@@ -522,7 +528,7 @@ def build_segments(
         segments.append({
             "beat": beat,
             "style": style,
-            "text": shape_text(clean, beat, use_tags=use_tags),
+            "text": shape_text(clean, beat, use_tags=use_tags, tight=presentation == "short"),
         })
     return segments
 
@@ -695,7 +701,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--language", default=None,
                     help="BCP-47 locale tag (default: script.json, else the --episode profile's language "
                          "pack, else en-IN)")
-    ap.add_argument("--episode", default=None, help="episode slug: take the locale from its profile")
+    ap.add_argument("--episode", default=None, help="episode slug: take the locale from its profile, and "
+                    "record voice = gemini_tts on it after a real synthesis")
     ap.add_argument("--config", default=None, help="config.toml, with --episode")
     ap.add_argument("--presentation", default=None,
                     help="presentation profile (documentary, explainer, storytelling, short, tutorial, news, or custom)")
@@ -764,7 +771,19 @@ def main(argv: list[str] | None = None) -> int:
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes(pcm)
+    if a.episode:
+        record_voice(a.episode, a.config)
     return 0
+
+
+def record_voice(episode: str, config: str | None = None) -> None:
+    """Mark the episode's voice as gemini_tts, so its uploads disclose synthetic media (genvideo spec §6.1)."""
+    from pipeline.config import load_config
+    from pipeline.episode import Episode
+    ep = Episode.load(load_config(Path(config) if config else None), episode)
+    if ep.voice != "gemini_tts":
+        ep.set_voice("gemini_tts")
+        print(f"{ep.folder.name}: voice = gemini_tts (uploads say it is synthetic)")
 
 
 if __name__ == "__main__":

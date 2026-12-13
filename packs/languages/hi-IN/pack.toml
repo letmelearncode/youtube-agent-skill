@@ -1,0 +1,12 @@
+# Language pack: Hindi with natural Hinglish loanwords (genvideo spec §6.1). See profiles spec §4.2.
+# Experimental: no measured speaking rate, no scoring rules and no Devanagari font yet (see voice.md).
+status = "experimental"
+bcp47 = "hi-IN"
+script = "Devanagari"
+tts_locale = "hi-IN"
+tts_style = "natural conversational Indian Hindi delivery with crisp Hinglish loanword clarity"
+caption_language = "hi"
+caption_name = "Hindi"
+youtube_default_language = "hi"
+words_per_minute = 0              # unmeasured: run `python -m pipeline.profile measure-wpm --episode <slug> --write`
+scorers = []                      # hookscore.py and title.py have English rules only; they say so and skip
