@@ -69,6 +69,7 @@ necessary, not sufficient:
 | `python -m pipeline.filmcheck glyphs --episode <slug>` | before Gate 2 (the overnight run repeats it) | any caption character with no glyph |
 | `python -m pipeline.filmcheck frames --episode <slug>` | after `meta/shorts.json` | cards and headlines running off a 9:16 frame |
 | `python -m pipeline.sources --episode <slug>` | before Gate 1 | a number or claim with no source |
+| `python -m pipeline.hook --episode <slug>` | before Gate 1 (`approve 1` runs it too) | a flashback or channel intro in the first 30 s; warns on a WEAK hook |
 | `python -m pipeline.package.ready --episode <slug>` | after Gate 3 | anything over YouTube's limits |
 | `python -m pipeline.doctor` | every session | setup problems; WARN when `api_audited` is true with no lock-test record |
 
@@ -135,6 +136,7 @@ $PY -m pipeline.profile list                # every pack and its status
 | 2026-W50 | Shorts letterboxed in a blur band, then clipped in native mode | the portrait layout plus `filmcheck frames` |
 | 2026-W50 | a Gemini key hard-coded in a repo file | the pre-commit key scan |
 | 2026-W50 | `api_audited = true` contradicting its own comment | `doctor` WARN until `api-lock-test.md` exists |
+| 2026-W50 | the Tata film lost 55% of viewers by 0:10 and most of the rest at its 0:20 backstory (YouTube Analytics, 13 Dec; 54 views) | `pipeline.hook`, also run by `approve 1` |
 
 Add a row whenever the owner rejects something at a gate, and, where code can catch it, a check.
 

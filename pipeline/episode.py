@@ -246,10 +246,15 @@ class Episode:
                                    + ", ".join(experimental) + "). Only the owner can promote it, "
                                    "in its pack.toml, after its reference episode passes all three gates")
         if gate == 1:
+            from pipeline.hook import check_folder as hook_check
             from pipeline.sources import check_folder
             problems = check_folder(self._folder)
             if problems:
                 raise EpisodeError("gate 1 blocked, sources check failed:\n" + "\n".join(problems))
+            problems = hook_check(self._folder).problems
+            if problems:
+                raise EpisodeError("gate 1 blocked, hook check failed (python -m pipeline.hook):\n"
+                                   + "\n".join(problems))
         self._d["approvals"][str(gate)] = {"at": _now(), "note": note}
         self._save()
 
