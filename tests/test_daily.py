@@ -10,6 +10,12 @@ from pipeline import daily
 from pipeline.episode import Episode, EpisodeError
 from pipeline.youtube.auth import AuthError
 
+
+@pytest.fixture(autouse=True)
+def no_snapshot(monkeypatch):
+    """The analytics snapshot has its own tests (test_analytics.py); these count log lines."""
+    monkeypatch.setattr(daily, "_snapshot", lambda *a, **k: [])
+
 NOW = datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
 TEMPLATE = Path(daily.__file__).parent / "launchd" / "com.ytpipeline.daily.plist"
 

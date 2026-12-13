@@ -69,6 +69,7 @@ necessary, not sufficient:
 | `python -m pipeline.filmcheck glyphs --episode <slug>` | before Gate 2 (the overnight run repeats it) | any caption character with no glyph |
 | `python -m pipeline.filmcheck frames --episode <slug>` | after `meta/shorts.json` | cards and headlines running off a 9:16 frame |
 | `python -m pipeline.sources --episode <slug>` | before Gate 1 | a number or claim with no source |
+| `python -m pipeline.analytics pull` then `report` | Monday, and nightly in the daily job | which films leak and where; kept outside the episode folders |
 | `python -m pipeline.hook --episode <slug>` | before Gate 1 (`approve 1` runs it too) | a flashback or channel intro in the first 30 s; warns on a WEAK hook |
 | `python -m pipeline.package.ready --episode <slug>` | after Gate 3 | anything over YouTube's limits |
 | `python -m pipeline.doctor` | every session | setup problems; WARN when `api_audited` is true with no lock-test record |

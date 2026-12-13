@@ -8,7 +8,8 @@ episode goes to <config dir>/daily.log:
     <UTC ISO time> <slug> <published|waiting|analysed|no-data|error> [message]
 
 One episode failing never stops the others. If YouTube auth fails, one
-"auth error: <fix>" line is logged. Always exits 0 (launchd must not retry-loop).
+"auth error: <fix>" line is logged. Always exits 0 (launchd must not retry-loop). After the episodes it also writes today's snapshot to
+<config dir>/analytics/ (python -m pipeline.analytics), logged as "- analytics N videos".
 
     python -m pipeline.daily [--dry-run] [--config PATH]
     python -m pipeline.daily plist      print the launchd plist, filled in (--plist also works)
@@ -31,6 +32,7 @@ from xml.sax.saxutils import escape
 
 from pipeline.config import Config, load_config
 from pipeline.episode import Episode, EpisodeError
+from pipeline import analytics as analytics_store
 from pipeline.youtube import auth, retention, status
 
 RETENTION_DELAY = timedelta(hours=72)
@@ -96,6 +98,17 @@ def run(cfg: Config, yt_client, analytics_client, now: datetime) -> dict[str, st
     return {slug: outcome for slug, outcome, _ in run_logged(cfg, yt_client, analytics_client, now)}
 
 
+def _snapshot(cfg: Config, yt, analytics, now: datetime) -> list[str]:
+    """Write today's analytics snapshot (pipeline.analytics); its one log line. Never raises: the
+    store reads the channel, not the episode folders, so it works when they are missing."""
+    try:
+        snap = analytics_store.pull(yt, analytics, now.astimezone(timezone.utc).date())
+        analytics_store.save(cfg, snap)
+        return [f"{_stamp(now)} - analytics {len(snap['videos'])} videos"]
+    except Exception as e:  # noqa: BLE001 - one bad pull must not hide the episode lines
+        return [f"{_stamp(now)} - analytics error {_one_line(e)}"]
+
+
 def _log(cfg: Config, lines: list[str]) -> None:
     cfg.config_dir.mkdir(parents=True, exist_ok=True)
     with open(cfg.config_dir / "daily.log", "a") as f:
@@ -149,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         lines = [" ".join(filter(None, (_stamp(now), slug, outcome, msg)))
                  for slug, outcome, msg in run_logged(cfg, yt, analytics, now)]
-        _log(cfg, lines)
+        _log(cfg, lines + _snapshot(cfg, yt, analytics, now))
     except Exception as e:
         try:
             _log(cfg, [f"{_stamp(now)} - error {_one_line(e)}"])
