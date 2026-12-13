@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 from pipeline import profile
-from pipeline.config import Config, load_config
+from pipeline.config import REPO_ROOT, Config, load_config
 from pipeline.episode import Episode, EpisodeError
 from pipeline.film import Runner, bounded_runner
 from pipeline.filmcheck import check_cmd, copy_pack_fonts
@@ -75,8 +75,18 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
         *engine.render(project, _RAW, render_size(), audio=_MIX),
         *engine.captions(project, "../out/final.mp4", video=_RAW, audio=_MIX),
         *engine.captions(project, "../out/captions.srt", srt_only=True),
+        ("outro", outro_cmd(ep, [ep.folder.resolve() / "out" / "final.mp4"])),
         (THUMBNAIL, None),
     ]
+
+
+def outro_cmd(ep: Episode, videos: list[Path]) -> list[str]:
+    """Append the end slide and its voice-over (pipeline.outro) to each video: every video ends on it."""
+    from pipeline import outro
+    cmd = [sys.executable, str(REPO_ROOT / "pipeline" / "outro.py"), "add", "--language", outro.language_of(ep)]
+    for v in videos:
+        cmd += ["--file", str(v)]
+    return cmd
 
 
 def prep_problems(ep: Episode) -> list[str]:
@@ -183,7 +193,10 @@ def run_shorts(ep: Episode, cfg: Config, runner: Runner | None = None) -> None:
     try:
         preflight(ep, cfg)
         step = "shorts"
-        shorts_render.render_all(ep, cfg, _runner(cfg, step, runner))
+        outs = shorts_render.render_all(ep, cfg, _runner(cfg, step, runner))
+        step = "outro"
+        if outs:
+            _runner(cfg, step, runner)(outro_cmd(ep, outs))
         ep.advance("shorts_rendered")
     except Exception as e:
         ep.fail(step, str(e))
