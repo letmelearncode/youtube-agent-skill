@@ -3,3 +3,6 @@ google-auth-oauthlib
 requests
 pillow
 pytest
+fastapi
+jinja2
+uvicorn

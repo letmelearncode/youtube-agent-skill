@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="breadcrumb"><a href="/">Board</a> / <span>Packs</span></div>
+
+<section class="section-head">
+  <h1>Packs</h1>
+  <a href="/new" class="btn btn-primary">+ New episode</a>
+</section>
+
+{% for kind in ("category", "language", "style") %}
+  {% set kind_packs = packs.by_kind.get(kind, []) %}
+  <section class="card">
+    <h2>{{ kind|capitalize }} packs ({{ kind_packs|length }})</h2>
+    {% if kind_packs %}
+      <div class="packs-grid">
+        {% for p in kind_packs %}
+          <article class="pack-card {% if not p.stable %}pack-experimental-card{% endif %}">
+            <div class="card-head">
+              <h3>{{ p.name }}</h3>
+              <span class="badge {% if p.stable %}badge-green{% else %}badge-amber pack-experimental{% endif %}">{{ p.status }}</span>
+            </div>
+            <p class="muted">
+              Reference episode:
+              {% if p.reference_episode %}
+                <a href="/e/{{ p.reference_episode }}">{{ p.reference_episode }}</a>
+              {% else %}
+                <span>none</span>
+              {% endif %}
+            </p>
+            <table class="data-table compact-table">
+              <thead><tr><th>pack.toml key</th><th>Value</th></tr></thead>
+              <tbody>
+                {% for k, v in p.data|dictsort %}
+                  <tr>
+                    <td class="mono">{{ k }}</td>
+                    <td class="mono">{{ v }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">No loadable {{ kind }} packs.</p>
+    {% endif %}
+  </section>
+{% endfor %}
+
+<section class="card">
+  <h2>Broken or unbuilt pack folders ({{ packs.broken|length }})</h2>
+  {% if packs.broken %}
+    <table class="data-table">
+      <thead><tr><th>Kind</th><th>Folder</th><th>State</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for b in packs.broken %}
+          <tr>
+            <td>{{ b.kind }}</td>
+            <td class="mono">{{ b.name }}</td>
+            <td>
+              {% if b.is_unbuilt %}
+                <span class="badge badge-neutral">unbuilt</span>
+              {% else %}
+                <span class="badge badge-red">broken</span>
+              {% endif %}
+            </td>
+            <td>{{ b.problem }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">All folders under <code>packs/</code> load cleanly.</p>
+  {% endif %}
+</section>
+{% endblock %}

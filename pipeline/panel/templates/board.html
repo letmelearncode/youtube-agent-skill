@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="top-strip">
+  <div class="card strip-card">
+    <div class="card-head">
+      <h2>Environment Doctor</h2>
+      {% if board.doctor.ok %}
+        <span class="badge badge-green">OK</span>
+      {% else %}
+        <span class="badge badge-red">Issues</span>
+      {% endif %}
+    </div>
+    <p class="strip-stats">
+      <span class="stat-ok">{{ board.doctor.ok_count }} ok</span> &middot;
+      <span class="stat-warn">{{ board.doctor.warn_count }} warn</span> &middot;
+      <span class="stat-fail">{{ board.doctor.fail_count }} fail</span>
+    </p>
+    <form method="post" action="/actions/doctor" hx-post="/actions/doctor" hx-target="#action-result" class="inline-action">
+      <button type="submit" class="btn btn-secondary">Run doctor</button>
+      <code class="cmd-preview">{{ doctor_cmd_preview }}</code>
+    </form>
+    <details class="doctor-details">
+      <summary>Inspect {{ board.doctor.checks|length }} checks</summary>
+      <ul class="check-list">
+        {% for chk in board.doctor.checks %}
+          <li>
+            <span class="badge {% if chk.status == 'ok' %}badge-green{% elif chk.status == 'WARN' %}badge-amber{% else %}badge-red{% endif %}">{{ chk.status }}</span>
+            <strong>{{ chk.name }}</strong>
+            {% if chk.fix %}<span class="muted"> — {{ chk.fix }}</span>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  </div>
+
+  <div class="card strip-card">
+    <div class="card-head">
+      <h2>Packs</h2>
+      <a href="/packs" class="link-subtle">All packs &rarr;</a>
+    </div>
+    <div class="pack-strip-group">
+      <span class="label">Stable ({{ board.packs.stable_packs|length }}):</span>
+      {% for p in board.packs.stable_packs %}
+        <span class="badge badge-green">{{ p.kind }}: {{ p.name }}</span>
+      {% else %}
+        <span class="muted">none</span>
+      {% endfor %}
+    </div>
+    <div class="pack-strip-group">
+      <span class="label">Experimental ({{ board.packs.experimental_packs|length }}):</span>
+      {% for p in board.packs.experimental_packs %}
+        <span class="badge badge-amber pack-experimental">{{ p.kind }}: {{ p.name }}</span>
+      {% else %}
+        <span class="muted">none</span>
+      {% endfor %}
+    </div>
+    {% if board.packs.broken %}
+      <p class="muted">{{ board.packs.broken|length }} broken/unbuilt pack folder(s) &mdash; <a href="/packs">view</a></p>
+    {% endif %}
+  </div>
+</section>
+
+<div id="action-result">
+  {% include "_run_result.html" %}
+</div>
+
+<section class="section-head">
+  <h1>Episodes ({{ board.episodes|length }})</h1>
+  <a href="/new" class="btn btn-primary">+ New episode</a>
+</section>
+
+{% if not board.episodes %}
+  <div class="card empty-state">
+    <p>No episodes found yet.</p>
+    <a href="/new" class="btn btn-primary">Create first episode</a>
+  </div>
+{% else %}
+  <div class="episode-list">
+    {% for ep in board.episodes %}
+      {% set ep_link_id = ep_links[ep.folder_name] %}
+      <article class="card episode-row {% if ep.error %}episode-row-error{% endif %}">
+        <div class="episode-row-top">
+          <div class="episode-identity">
+            <h3><a href="/e/{{ ep_link_id }}">{{ ep.slug }}</a></h3>
+            <span class="muted mono">{{ ep.folder_name }}</span>
+            <span class="badge badge-neutral">{{ ep.state }}</span>
+            {% if ep.state == "researched" %}
+              <a class="btn btn-small btn-gate" href="/e/{{ ep_link_id }}/gate/1">Gate 1 &rarr;</a>
+            {% elif ep.state == "scene_built" %}
+              <a class="btn btn-small btn-gate" href="/e/{{ ep_link_id }}/gate/2">Gate 2 &rarr;</a>
+            {% elif ep.state == "shorts_rendered" %}
+              <a class="btn btn-small btn-gate" href="/e/{{ ep_link_id }}/gate/3">Gate 3 &rarr;</a>
+            {% endif %}
+          </div>
+          <div class="episode-profile">
+            {% if ep.profile %}
+              {% for p in (ep.profile.category, ep.profile.language, ep.profile.style) %}
+                <span class="badge {% if not p.stable %}badge-amber pack-experimental{% else %}badge-subtle{% endif %}">
+                  {{ p.kind }}: {{ p.name }}{% if not p.stable %} ({{ p.status }}){% endif %}
+                </span>
+              {% endfor %}
+            {% elif ep.profile_error %}
+              <span class="badge badge-red">Profile error: {{ ep.profile_error }}</span>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if ep.error %}
+          <div class="alert alert-red">Episode error: {{ ep.error }}</div>
+        {% endif %}
+
+        {% set state_steps = board.state_steps %}
+        {% include "_state_bar.html" %}
+
+        {% if ep.last_error %}
+          <div class="alert alert-red">
+            <strong>Last failure ({{ ep.last_error.step }}):</strong> {{ ep.last_error.error }}
+            {% if ep.last_error.at %}<span class="muted">({{ ep.last_error.at }})</span>{% endif %}
+          </div>
+        {% endif %}
+
+        <div class="next-step-row">
+          <span class="label">Next step:</span>
+          <code class="cmd-copy">{{ ep.next_step }}</code>
+          <button type="button" class="btn btn-small btn-secondary copy-btn" data-copy="{{ ep.next_step }}">Copy</button>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
