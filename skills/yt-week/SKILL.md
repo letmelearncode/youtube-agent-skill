@@ -114,7 +114,10 @@ Slugs are lowercase words joined by hyphens (`jio-400m`). Then go to section 4 f
    `$PY -m pipeline.sources --episode <slug>` exiting 0.
 2. Run `/yt-script` for the hook: five hooks off the 21 formulas, scored by `hookscore.py`, the top
    two kept, then the spoken script written into `<ep>/script.json` (the **root** file, canonical:
-   the sources check and Gate 1 read it) in the cinematic-film format.
+   the sources check and Gate 1 read it) in the cinematic-film format. It ends with
+   `$PY -m pipeline.hook --episode <slug>` exiting 0: open on the conflict and keep the backstory
+   until after 0:30 (the first film lost half its viewers in 10 s, then the rest at its 0:20
+   backstory).
 3. Back in `/yt-research`: mark every line's `sources` and `claim`, and run
    `$PY -m pipeline.sources --episode <slug>` until it exits 0. The order is sources, then script,
    then marking, then the check.
@@ -125,10 +128,11 @@ Slugs are lowercase words joined by hyphens (`jio-400m`). Then go to section 4 f
 Show the owner, in this order: the script (beat by beat, with the runtime at the language pack's `words_per_minute`, 150 for
 en-IN; a pack with 0 shows the runtime as unmeasured),
 the hook panel with the two best hooks and their scores, and the output of
-`$PY -m pipeline.sources --episode <slug>` (it must be clean; show it either way), and the facts
-line of `$PY -m pipeline.evals --episode <slug> --only facts`: every number it lists as not on the
-cited page, or as unverified because the site refused the fetch, is one to read and fix or
-explain before asking. Then ask, and end the turn: **Gate 1: approve the script and the facts?**
+`$PY -m pipeline.sources --episode <slug>` and `$PY -m pipeline.hook --episode <slug>` (both must be
+clean; show them either way, with the hook check's note on the hook's score), and the facts line of
+`$PY -m pipeline.evals --episode <slug> --only facts`: every number it lists as not on the cited
+page, or as unverified because the site refused the fetch, is one to read and fix or explain before
+asking. Then ask, and end the turn: **Gate 1: approve the script and the facts?**
 
 On an explicit yes:
 
@@ -144,6 +148,7 @@ punctuation or the `spoken` form), the approval no longer covers it:
 ```bash
 $PY -m pipeline.episode reset-to <slug> researched    # clears gates 1, 2 and 3
 $PY -m pipeline.sources --episode <slug>              # fix until it exits 0
+$PY -m pipeline.hook --episode <slug>                 # an edited opening can break the 30-second rule
 ```
 
 Then show Gate 1 again and get a fresh yes. The code does not catch script edits; this step does.
