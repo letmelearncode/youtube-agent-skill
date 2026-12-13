@@ -57,7 +57,7 @@ from motion2d.core.checks import bounds_problems
 from motion2d.core.film import Film
 from motion2d.core.timing import Doc
 
-names = ("jamshedji", "ananya", "harpreet", "meera", "kenji", "lin", "arthur", "zoya")
+names = ("vikram", "ananya", "harpreet", "meera", "kenji", "lin", "arthur", "zoya")
 doc = Doc({str(cast_film)!r})
 for pose_name in sorted(POSES):
     film = Film(doc, duration=1.0)
@@ -141,7 +141,7 @@ from motion2d.lib.theme import Theme
 
 # 1. Handshake at scale=1.0: both characters' rendered hand grip points meet within <= 6 units
 root = Node()
-p1 = root.add(Cast.person("jamshedji", x=0.0, y=950.0, scale=1.0, facing=1, id="hs_1"))
+p1 = root.add(Cast.person("vikram", x=0.0, y=950.0, scale=1.0, facing=1, id="hs_1"))
 p2 = root.add(Cast.person("arthur", x=270.0, y=950.0, scale=1.0, facing=-1, id="hs_2"))
 p1.act([(0.0, "shake_hands", "hs_2")])
 p2.act([(0.0, "shake_hands", "hs_1")])
@@ -155,7 +155,7 @@ hs_dist = math.hypot(w1[0] - w2[0], w1[1] - w2[1])
 assert hs_dist <= 6.0, f"handshake hands {{hs_dist:.2f}} units apart (> 6.0)"
 
 # 2. Headwear lower rim touches/overlaps the head outline in every pose (geometry + rendered pixels)
-for name in ("lin", "jamshedji", "arthur", "harpreet"):
+for name in ("lin", "vikram", "arthur", "harpreet"):
     for pose_name in POSES:
         ch = Cast.person(name, x=0.0, y=950.0, scale=1.0, pose=pose_name)
         rim = headwear_rim_points(ch.spec, ch.props)
@@ -165,13 +165,13 @@ for name in ("lin", "jamshedji", "arthur", "harpreet"):
             ell = (rx / (w * 0.46)) ** 2 + ((ry + h * 0.49) / (h * 0.47)) ** 2
             assert ell <= 1.02, f"{{name}} in {{pose_name}} rim ({{rx:.1f}}, {{ry:.1f}}) outside head outline ({{ell:.2f}})"
 
-# Pixel check: along the head-to-headwear seam of lin (cap) and jamshedji (topi) in idle & slump,
+# Pixel check: along the head-to-headwear seam of lin (cap) and vikram (topi) in idle & slump,
 # no background-colored gap separates headwear from head/hair.
 surf = skia.Surface(400, 400)
 c = surf.getCanvas()
 bg = (243, 233, 214)
 ctx = Ctx(None, 400, 400, "landscape", 30.0, theme=Theme("ledger"))
-for name in ("lin", "jamshedji"):
+for name in ("lin", "vikram"):
     for pose_name in ("idle", "slump"):
         c.clear(skia.Color4f(bg[0]/255, bg[1]/255, bg[2]/255, 1.0))
         ch = Cast.person(name, x=200.0, y=380.0, scale=0.34, pose=pose_name)

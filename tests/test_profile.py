@@ -35,9 +35,10 @@ default_shorts = 2
 
 @pytest.fixture
 def packs(tmp_path, monkeypatch):
-    """A copy of the repo's packs plus two experimental ones (hi-IN, science), used by every reader."""
+    """A copy of the repo's packs (motion2d without its fonts and map data) plus two experimental
+    ones (hi-IN, science), used by every reader."""
     root = tmp_path / "packs"
-    shutil.copytree(REPO_ROOT / "packs", root, ignore=shutil.ignore_patterns("motion2d"))
+    shutil.copytree(REPO_ROOT / "packs", root, ignore=shutil.ignore_patterns("data", "fonts"))
     (root / "languages" / "hi-IN").mkdir()
     (root / "languages" / "hi-IN" / "pack.toml").write_text(HI_IN)
     (root / "categories" / "science").mkdir()
@@ -63,8 +64,8 @@ def test_the_default_packs_are_valid_and_stable():
     for kind, name in profile.DEFAULTS.items():
         assert packs[(kind, name)].stable
         assert packs[(kind, name)]["reference_episode"]
-    # data kept for a style that is not built yet is reported, never chosen
-    assert ("style", "motion2d", "no pack.toml: not a pack yet") in found
+    # motion2d is a pack now, and experimental until its reference episode (motion2d spec §11)
+    assert packs[("style", "motion2d")].status == "experimental"
 
 
 def test_the_default_packs_hold_todays_values():
@@ -296,3 +297,60 @@ def test_an_engine_missing_a_method_is_refused(packs, cfg):
     prof = profile.resolve({"category": "business", "language": "en-IN", "style": "half"})
     with pytest.raises(profile.ProfileError, match="missing engine methods: prepare, probe"):
         prof.engine(cfg)
+
+
+def test_the_motion2d_engine_runs_the_motion2d_cli(packs, cfg):
+    scripts = cfg.plugin_dir / "scripts"
+    scripts.mkdir(parents=True)
+    for s in ("build_sfx.py", "mix_soundtrack.py", "burn_captions.py"):
+        (scripts / s).write_text("")
+    eng = profile.resolve({"category": "business", "language": "en-IN", "style": "motion2d"}).engine(cfg)
+    film = Path("/ep/film")
+    py, cli = str(cfg.cinematic_python), str(REPO_ROOT / "motion2d" / "cli.py")
+
+    def m2d(command, *args):
+        return [py, cli, command, "--project", str(film), *args]
+
+    steps = eng.prepare(film)
+    assert [s for s, _ in steps] == ["prep", "cues", "sfx", "mix"]
+    assert steps[0][1] == m2d("prepare") and steps[1][1] == m2d("cues")
+    assert steps[2][1] == [py, str(scripts / "build_sfx.py"), "--project", str(film)]   # the plugin's, unchanged
+    assert [s for s, _ in eng.prepare(film, assets=False)] == ["cues", "sfx", "mix"]
+    assert eng.probe(film, [2, 10.5], "960x540") == [("probe", m2d("probe", "--times", "2,10.5", "--size", "960x540"))]
+    assert eng.strip(film, 1, 3, 8, "960x540") == [
+        ("strip", m2d("strip", "--t0", "1", "--t1", "3", "--n", "8", "--size", "960x540"))]
+    assert eng.render(film, "out/x.mp4", "1080x1920", t0=2, t1=30, audio="audio/mix.m4a") == [
+        ("render", m2d("render", "--size", "1080x1920", "--out", "out/x.mp4", "--t0", "2", "--t1", "30",
+                       "--audio", "audio/mix.m4a"))]
+    assert eng.items_at(film, [1, 1.5], "1080x1920") == [
+        ("items", m2d("items", "--times", "1,1.5", "--size", "1080x1920"))]
+    assert eng.captions(film, "../out/c.srt", srt_only=True)[0][1][1] == str(scripts / "burn_captions.py")
+    assert eng.scaffold(film, "Jio")[0][1] == ["cp", "-R", f"{REPO_ROOT / 'templates' / 'motion2d'}/", str(film)]
+    cfg.motion2d_python = Path("/opt/m2d/python")
+    assert eng.probe(film, [1], "960x540")[0][1][0] == "/opt/m2d/python"
+
+
+def test_overnight_plans_a_motion2d_episode_through_its_engine(packs, cfg):
+    from pipeline import overnight
+    scripts = cfg.plugin_dir / "scripts"
+    scripts.mkdir(parents=True)
+    for s in ("build_sfx.py", "mix_soundtrack.py", "burn_captions.py"):
+        (scripts / s).write_text("")
+    ep = Episode.create(cfg, "flat", style="motion2d")
+    plan = overnight._plan(ep, cfg)
+    assert [s for s, _ in plan] == ["fonts", "glyphs", "cues", "sfx", "mix", "render", "burn", "captions",
+                                    "thumbnail"]
+    cmds = dict(plan)
+    cli = str(REPO_ROOT / "motion2d" / "cli.py")
+    assert cmds["fonts"][1:3] == [cli, "fonts"] and cmds["glyphs"][1:3] == [cli, "texts"]
+    assert cmds["glyphs"][-1] == "--check" and cmds["render"][1:3] == [cli, "render"]
+    film = ep.folder / "film"
+    with pytest.raises(EpisodeError, match="motion2d/cli.py prepare"):
+        overnight.preflight(ep, cfg)                      # not prepared: no fonts.json, no build.json
+    (film / "fonts").mkdir(parents=True)
+    (film / "fonts" / "fonts.json").write_text("{}")
+    (film / "build.json").write_text(json.dumps({"problems": ["number '₹5' has no source"]}))
+    with pytest.raises(EpisodeError, match="has no source"):
+        overnight.preflight(ep, cfg)
+    (film / "build.json").write_text(json.dumps({"problems": []}))
+    overnight.preflight(ep, cfg)

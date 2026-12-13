@@ -41,7 +41,7 @@ from pipeline import profile
 from pipeline.config import Config, load_config
 from pipeline.episode import Episode, EpisodeError
 from pipeline.film import Runner, bounded_runner
-from pipeline.filmcheck import copy_pack_fonts, tool_cmd
+from pipeline.filmcheck import check_cmd, copy_pack_fonts
 from pipeline.package import thumbnail
 from pipeline.shorts import render as shorts_render
 
@@ -68,8 +68,8 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
     project = ep.folder.resolve() / "film"
     engine = profile.load(ep).engine(cfg)
     return [
-        ("fonts", tool_cmd(cfg, "export_fonts.py", project)),
-        ("glyphs", tool_cmd(cfg, "check_glyphs.py", project)),
+        ("fonts", check_cmd(ep, cfg, "fonts")),
+        ("glyphs", check_cmd(ep, cfg, "glyphs")),
         # The pre-flight has already checked the assets, so only the sound half of prepare runs here.
         *engine.prepare(project, assets=False),
         *engine.render(project, _RAW, render_size(), audio=_MIX),
@@ -80,7 +80,9 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
 
 
 def prep_problems(ep: Episode) -> list[str]:
-    """What prep_assets.py should have produced for film/ and did not; [] when prepped."""
+    """What the style's prepare should have produced for film/ and did not; [] when prepped."""
+    if profile.load(ep).style.name == "motion2d":
+        return _motion2d_prep_problems(ep)
     prep = ep.folder / "film" / "assets" / "prep"
     missing = [name for name in PREP_TEXTURES if not (prep / name).is_file()]
     problems = [f"missing textures in {prep}: {', '.join(missing)}"] if missing else []
@@ -105,15 +107,36 @@ def prep_problems(ep: Episode) -> list[str]:
     return problems
 
 
+def _motion2d_prep_problems(ep: Episode) -> list[str]:
+    """motion2d's prepare writes film/fonts/fonts.json and film/build.json (with its problems)."""
+    film = ep.folder / "film"
+    problems = [f"missing {film / name}" for name in ("fonts/fonts.json", "build.json")
+                if not (film / name).is_file()]
+    if not problems:
+        try:
+            found = json.loads((film / "build.json").read_text()).get("problems", [])
+        except (OSError, ValueError) as e:
+            return [f"{film / 'build.json'} is unreadable: {e!r}"]
+        problems += [f"build problem: {p}" for p in found]
+    return problems
+
+
+def _prepare_fix(ep: Episode, cfg: Config) -> str:
+    """The command that prepares film/, for the error message (a hint, so it never raises)."""
+    film = ep.folder.resolve() / "film"
+    try:
+        return shlex.join(profile.load(ep).engine(cfg).prepare(film)[0][1])
+    except (FileNotFoundError, ValueError):
+        return shlex.join([str(cfg.cinematic_python), str(cfg.plugin_dir / "scripts" / "prep_assets.py"),
+                           "--project", str(film)])
+
+
 def preflight(ep: Episode, cfg: Config) -> None:
     """Raise EpisodeError, without starting any command, when film/ has not been prepped."""
     problems = prep_problems(ep)
     if problems:
-        film = ep.folder.resolve() / "film"
-        fix = shlex.join([str(cfg.cinematic_python),
-                          str(cfg.plugin_dir / "scripts" / "prep_assets.py"), "--project", str(film)])
         raise EpisodeError("film is not prepped for rendering (render.py would hang on it): "
-                           + "; ".join(problems) + f". Run prep_assets.py first: {fix}")
+                           + "; ".join(problems) + f". Run the style's prepare first: {_prepare_fix(ep, cfg)}")
 
 
 def _runner(cfg: Config, step: str, runner: Runner | None) -> Runner:

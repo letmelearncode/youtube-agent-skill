@@ -23,9 +23,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from pipeline import profile
 from pipeline.config import Config, load_config
 from pipeline.episode import Episode, EpisodeError
-from pipeline.film import Runner, default_runner, film_cmd
+from pipeline.film import Runner, default_runner
 
 # "native": the plugin renders 1080x1920 itself (scene.py reframes for portrait).
 # "crop":   render 1920x1080, then blurred-background letterbox to 1080x1920.
@@ -154,6 +155,7 @@ def _commands(ep: Episode, cfg: Config, n: int, span: dict) -> list[list[str]]:
                       "--t0", f"{span['t0']:g}", "--t1", f"{span['t1']:g}",
                       "--size", size, "--out", str(raw), "--audio", _MIX)
     burn = f"overlay=(W-w)/2:H*{HOOK_Y:g}-h/2:enable='lt(t,{HOOK_SECONDS:g})'"
+
     if MODE == "native":
         graph = f"[0:v][1:v]{burn}[v]"
     else:

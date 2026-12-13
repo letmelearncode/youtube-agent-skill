@@ -31,7 +31,7 @@ class Character(Node):
         kw.setdefault("id", spec if isinstance(spec, str) else spec.name.lower())
         super().__init__(x, y, **kw)
         self.spec: CharacterSpec = get_spec(spec)
-        self.props: rig.RigProportions = rig.proportions_for(self.spec.build, self.spec.height)
+        self.props: rig.RigProportions = rig.proportions_for(self.spec.build, self.spec.height, self.spec.head_scale)
         self.base_x = float(x)
         self.base_y = float(y)
         self.facing = 1 if facing >= 0 else -1

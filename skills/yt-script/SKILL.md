@@ -34,11 +34,20 @@ python3 hookscore.py --hook "one line"      # score a single one
 **The first 15 seconds is the whole job.** It does three things or the video leaks: confirm the
 click the title promised, open a question the viewer cannot close, and prove the payoff exists.
 
+**Open on the conflict. Hold the history until after 0:30.** The channel's first film opened on its
+fact, then switched to the 1868 backstory at 0:20: 91% were watching at 0:00, 45% at 0:10 and 18%
+at 1:00. The second film kept 73% at 0:10, but over half its views were a paid promotion, and the
+first film's views came mostly from the subscriber feed, so treat the numbers as a hint, not proof.
+The target is at least 65% still watching at 0:10. Code enforces the structure: `python -m pipeline.hook --episode
+<slug>` (also run by Gate 1) refuses a line that starts a flashback between 0:08 and 0:30 ("In
+1868...", "years ago", "let's go back") and any channel intro in the first 15 s. It warns when the
+hook scores WEAK. Lines before 0:08 are the hook and may open on a date.
+
 1. **Hook.** Write FIVE against [the 21 formulas](hooks.json), run them through `hookscore.py`,
    keep the top two, and show the user both with their scores. Never hand over one hook.
 2. **The turn** (0:15-0:45). Say what the video is going to do, in one sentence, and start doing it.
-   No channel intro, no "before we get started", no subscribe pitch. Those are the single most
-   common cause of the 0:30 cliff.
+   No channel intro, no "before we get started", no subscribe pitch, and no flashback before 0:30.
+   Those are the most common causes of the 0:30 cliff.
 3. **The body.** One idea per beat. Mark each beat with what is ON SCREEN, not just what is said -
    a talking head with nothing to look at is a podcast.
 4. **The payoff.** Deliver the thing the hook promised, explicitly, and say that you are delivering
