@@ -125,6 +125,8 @@ def test_music_flag_only_when_score_exists(cfg, thumbs):
     run_episode(ep2, cfg, runner=calls.append)
     mix = _plugin(calls)[2]
     assert mix[mix.index("--music") + 1] == "audio/score.mp3"
+    assert mix[mix.index("--music-db") + 1] == "-4"
+    assert mix[mix.index("--duck-ratio") + 1] == "3"
 
 
 def test_resume_skips_done_substeps(cfg, thumbs):

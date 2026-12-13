@@ -19,6 +19,12 @@ from pipeline.filmcheck import tool_cmd
 
 Step = tuple[str, list[str]]
 
+# The plugin's documentary levels (references/sound.md): the score is felt, not followed, and ducks
+# hard under the narrator, landing near -30 LUFS in a -15 LUFS mix. The mixer's own defaults leave
+# it about 2.5 dB louder (measured on the first Tata film: -28.2 against -30.6 LUFS).
+SCORE_LEVELS = ("--music-db", "-4", "--sfx-db", "-3", "--duck-ratio", "3", "--duck-threshold", "0.03",
+                "--music-level", "0.07", "--music-eq-dip", "4")
+
 
 class CinematicEngine:
     def __init__(self, cfg):
@@ -35,7 +41,7 @@ class CinematicEngine:
 
     def prepare(self, project: Path, *, assets: bool = True) -> list[Step]:
         scores = sorted((Path(project) / "audio").glob("score.*"))
-        music = ["--music", f"audio/{scores[0].name}"] if scores else []
+        music = ["--music", f"audio/{scores[0].name}", *SCORE_LEVELS] if scores else []
         steps: list[Step] = [("prep", self._film("prep_assets.py", project))] if assets else []
         return steps + [
             ("cues", self._film("render.py", project, "--cues")),
