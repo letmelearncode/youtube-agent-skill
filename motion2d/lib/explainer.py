@@ -39,6 +39,15 @@ def _on_paper(ctx):
     return ctx.col("bg") if getattr(ctx.theme, "name", None) in DARK_THEMES else ctx.col("ink")
 
 
+SHADOW_BLUR, SHADOW_DY, SHADOW_A = 14.0, 12.0, 0.36
+SHADOW_MARGIN = 3 * SHADOW_BLUR       # how far a blurred shadow reaches past its shape
+
+
+def _shadow_rect(c, ctx, rect, radius: float, a: float = SHADOW_A):
+    """A soft drop shadow under a rounded rectangle: what lifts a card off the picture behind it."""
+    c.drawRoundRect(rect.makeOffset(0, SHADOW_DY), radius, radius, ctx.paint((0, 0, 0), a, blur=SHADOW_BLUR))
+
+
 # ---------------------------------------------------------------- the scale gag
 
 
@@ -65,13 +74,15 @@ class MoneyStack(Node):
 
     def bounds(self, t, ctx):
         a, h = self.w / 2, self.full          # the full height, so the growing stack's bounds never move
-        return (-a, -h - a * 0.5, a, a * 0.5)
+        m = SHADOW_MARGIN * 1.3
+        return (-a * 1.15 - m, -h - a * 0.5, a * 1.15 + m, a * 0.5 * 2.3 + 6 + m)
 
     def draw_self(self, c, t, ctx):
         a, h = self.w / 2, self.height(t)
         dy = a * 0.5
         base = ctx.col(self.fill)
         top, left, right = tint(base, 0.35), base, shade(base, 0.22)
+        c.drawOval(skia.Rect.MakeLTRB(-a * 1.15, -dy * 0.3, a * 1.15, dy * 2.3 + 6), ctx.paint((0, 0, 0), 0.32, blur=SHADOW_BLUR))
 
         def poly(pts, colour, alpha=1.0):
             p = skia.Path()
@@ -125,21 +136,24 @@ class _Card(Node):
     """A rounded card with its darker tone under it: paper on light themes, the muted tone on dark ones,
     so green and red values keep their contrast on both."""
 
-    def __init__(self, x, y, w, h, radius, depth, **kw):
+    def __init__(self, x, y, w, h, radius, depth, fill=None, stroke=None, **kw):
         super().__init__(x, y, **kw)
-        self.w, self.h, self.radius, self.depth = w, h, radius, depth
+        self.w, self.h, self.radius, self.depth, self.fill, self.stroke = w, h, radius, depth, fill, stroke
 
     def bounds(self, t, ctx):
-        return (-self.w / 2, -self.h / 2, self.w / 2, self.h / 2 + self.depth)
+        m = SHADOW_MARGIN
+        return (-self.w / 2 - m, -self.h / 2 - m, self.w / 2 + m, self.h / 2 + self.depth + SHADOW_DY + m)
 
     def draw_self(self, c, t, ctx):
         dark = getattr(ctx.theme, "name", None) in DARK_THEMES
-        fill = ctx.col("muted" if dark else "paper")
+        fill = ctx.col(self.fill if self.fill is not None else ("muted" if dark else "paper"))
+        stroke = self.stroke if self.stroke is not None else ("secondary" if dark else None)
         rect = skia.Rect.MakeLTRB(-self.w / 2, -self.h / 2, self.w / 2, self.h / 2)
+        _shadow_rect(c, ctx, rect, self.radius)
         c.drawRoundRect(rect.makeOffset(0, self.depth), self.radius, self.radius, ctx.paint(shade(fill)))
         c.drawRoundRect(rect, self.radius, self.radius, ctx.paint(fill))
-        if dark:
-            c.drawRoundRect(rect, self.radius, self.radius, ctx.paint("secondary", stroke=3.0))
+        if stroke:
+            c.drawRoundRect(rect, self.radius, self.radius, ctx.paint(stroke, stroke=3.0))
 
 
 class DeltaCard(Group):
@@ -231,9 +245,10 @@ class Medallion(Node):
 
     def bounds(self, t, ctx):
         R = self.r + self.ring_w
-        return (-R, -R, R, R)
+        return (-R - SHADOW_MARGIN, -R - SHADOW_MARGIN, R + SHADOW_MARGIN, R + SHADOW_MARGIN + SHADOW_DY)
 
     def draw_self(self, c, t, ctx):
+        c.drawCircle(0, SHADOW_DY, self.r + self.ring_w, ctx.paint((0, 0, 0), 0.34, blur=SHADOW_BLUR))
         c.drawCircle(0, 0, self.r + self.ring_w, ctx.paint(self.ring))
         if self.image is None:
             c.drawCircle(0, 0, self.r, ctx.paint(self.fill))
@@ -274,16 +289,19 @@ class KeyCaption(Node):
         _, w, asc, desc = self._geometry(ctx)
         p = self.pad * self.size
         h = self.size * 1.5
-        return (-w / 2 - p, -h / 2, w / 2 + p, h / 2 + self.size * 0.14)
+        m = SHADOW_MARGIN
+        return (-w / 2 - p - m, -h / 2 - m, w / 2 + p + m, h / 2 + self.size * 0.14 + SHADOW_DY + m)
 
     def draw_self(self, c, t, ctx):
         ctx.fonts.check(self.font, self.text)
         if ctx.strings is not None:
             ctx.strings.append((self.font, self.text))
         f, w, asc, desc = self._geometry(ctx)
-        l, top, r, b = self.bounds(t, ctx)
+        p, h = self.pad * self.size, self.size * 1.5
+        l, top, r, b = -w / 2 - p, -h / 2, w / 2 + p, h / 2 + self.size * 0.14
         paper = ctx.col(self.fill)
         rad = self.size * 0.5
+        _shadow_rect(c, ctx, skia.Rect.MakeLTRB(l, top, r, b - self.size * 0.14), rad)
         c.drawRoundRect(skia.Rect.MakeLTRB(l, top + self.size * 0.14, r, b), rad, rad, ctx.paint(shade(paper)))
         c.drawRoundRect(skia.Rect.MakeLTRB(l, top, r, b - self.size * 0.14), rad, rad, ctx.paint(paper))
         base = -(asc + desc) / 2
@@ -347,8 +365,7 @@ class RankList(Group):
         for i, (name, tag, ghost) in enumerate(entries):
             cy = top + row_h * (i + 0.6)
             row = Group(0, cy, opacity=0.55 if ghost else 1.0)
-            row.add(Box(0, 0, w, row_h * 0.86, fill="muted", radius=row_h * 0.2, stroke="secondary", stroke_w=3.0,
-                        z=-1))
+            row.add(_Card(0, 0, w, row_h * 0.86, row_h * 0.2, row_h * 0.05, fill="muted", stroke="secondary", z=-1))
             if not ghost:
                 row.add(Text(f"#{i + 1}", w / 2 - row_h * 0.55, row_h * 0.17, row_h * 0.5, font="display",
                              fill="accent", align="center"))
