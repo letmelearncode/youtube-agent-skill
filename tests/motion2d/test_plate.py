@@ -199,3 +199,26 @@ def test_the_grain_is_real_noise_at_every_render_size(film, tmp_path, size):
     values = list(im.crop((10, 10, 130, 90)).tobytes()[::3])                       # the red channel
     mean = sum(values) / len(values)
     assert (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5 > 4        # a spread of levels, not one tint
+
+
+# ---------------------------------------------------------------- the proof scene on real photographs
+
+
+def test_the_photo_proof_scene_passes_the_engine_checks(film):
+    """templates/motion2d_countdown/photo_proof.py: three public-domain photographs as plates, a framed
+    photo and a medallion, with chapter cards over them."""
+    r = cli("selfcheck", "--scene", "photo_proof.py", "--size", "640x360", project=film)
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = cli("texts", "--check", "--scene", "photo_proof.py", project=film)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_every_template_image_is_credited_with_its_licence_and_author():
+    images = TEMPLATE / "images"
+    credits = (images / "CREDITS.md").read_text()
+    files = sorted(p.name for p in images.glob("*.jpg"))
+    assert files, "the template ships its photographs"
+    for name in files:
+        row = next((ln for ln in credits.splitlines() if ln.startswith(f"| {name} ")), None)
+        assert row, f"{name} has no row in images/CREDITS.md"
+        assert "commons.wikimedia.org/wiki/File:" in row and "Public domain" in row
