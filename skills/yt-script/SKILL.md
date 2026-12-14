@@ -62,6 +62,28 @@ When writing `script.json` for `--style genvideo` (see `packs/styles/genvideo/ST
 - `hi-IN` / Hinglish lines require an explicit `beat` (`hook`, `turn`, `tension`, `numbers`, `contrast`, `insight`, `close`, `narration`).
 - Validate before Gate 1 with `python -m pipeline.genvideo.cli validate --project <ep>/film` alongside `pipeline.sources`.
 
+## The countdown format (comparison and "who was richest" videos)
+
+One reference (a 17-minute countdown that reached 61K views with 158 subscribers) is a hypothesis, not a
+rule, but its shape is worth copying on our own subjects. It runs on the motion2d style (the explainer kit:
+`templates/motion2d_countdown`) and a triptych thumbnail (`yt-package`):
+
+1. **0:00-0:10, the scale gag.** The viewer as a character beside a stack, one number each, drawn to one
+   scale: "100 years at 1 lakh a day is still a short stack". The gag is the hook (aim for 65% still
+   watching at 0:10), and the hook gate keeps backstory out of the first 30 seconds.
+2. **0:10-1:30, today, then the promise.** The present baseline (a heat-map, two stat cards that swap
+   places), then teaser cards for each chapter ("1937 · a paperweight worth 500 crore") and the promise that
+   the answer comes at the end.
+3. **The chapters.** Each is a person and a year on a chapter card, one number, one surprising fact, one
+   source. Going back in time, 1.5 to 3 minutes each, nine at most.
+4. **The verdict.** A ranked list; the entries that cannot be measured stay a greyed question mark, said
+   plainly ("beyond math"), never ranked.
+5. **The reframe.** The balance scale: the viewer's own time, health and choices against a treasure.
+
+Every number has a source id; the description carries every source and says which images are drawn,
+recreated or AI-generated. Portraits are Commons or public domain; no AI portrait of a real person and no
+press photo of a living one.
+
 ## What to hand back
 
 - the two best hooks with their scored panels

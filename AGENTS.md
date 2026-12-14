@@ -27,6 +27,10 @@ different agent (Gemini, Codex, another Claude) needs before it starts.
 
 `skills/` and `.claude/skills/` hold the same files; edit both or copy one over the other.
 
+The long film renders at 1920x1080 by default. `render_size = "3840x2160"` in `config.toml` (or
+`"2560x1440"`) renders and uploads sharper at about four times the time and disk (a 1080p final was about
+1 GB); `python -m pipeline.doctor` warns when the disk is short for it.
+
 Interpreters: `~/.venvs/yt-pipeline/bin/python` for `pipeline.*`, and `cinematic_python` from the
 config for the plugin's scripts and `tools/film/`. `python -m pipeline.doctor` checks both.
 

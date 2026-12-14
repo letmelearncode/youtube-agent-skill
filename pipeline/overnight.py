@@ -54,8 +54,9 @@ _RAW = "out/film_raw.mp4"
 _MIX = "audio/mix.m4a"
 
 
-def render_size() -> str:
-    return os.environ.get("YTP_TEST_SIZE") or "1920x1080"
+def render_size(cfg: Config | None = None) -> str:
+    """The long film's frame: YTP_TEST_SIZE (tests), else config.toml's render_size, else 1920x1080."""
+    return os.environ.get("YTP_TEST_SIZE") or (cfg.render_size if cfg is not None else "1920x1080")
 
 
 def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
@@ -74,7 +75,7 @@ def _plan(ep: Episode, cfg: Config) -> list[tuple[str, list[str] | None]]:
         ("glyphs", check_cmd(ep, cfg, "glyphs")),
         # The pre-flight has already checked the assets, so only the sound half of prepare runs here.
         *engine.prepare(project, assets=False),
-        *engine.render(project, _RAW, render_size(), audio=_MIX),
+        *engine.render(project, _RAW, render_size(cfg), audio=_MIX),
         *engine.captions(project, "../out/final.mp4", video=_RAW, audio=_MIX),
         *engine.captions(project, "../out/captions.srt", srt_only=True),
         ("outro", outro_cmd(ep, [ep.folder.resolve() / "out" / "final.mp4"])),

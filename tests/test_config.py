@@ -67,3 +67,19 @@ def test_bad_timeout_falls_back_to_default(tmp_path, capsys, literal):
     cfg = _conf(tmp_path, f"render_timeout_minutes = {literal}\nstep_timeout_minutes = {literal}\n")
     assert cfg.render_timeout_minutes == 360 and cfg.step_timeout_minutes == 30
     assert "render_timeout_minutes" in capsys.readouterr().err
+
+
+def test_render_size_defaults_to_1080p_and_reads_the_three_allowed_sizes(tmp_path):
+    assert load_config(tmp_path / "missing.toml").render_size == "1920x1080"
+    for size in ("1920x1080", "2560x1440", "3840x2160"):
+        f = tmp_path / "config.toml"
+        f.write_text(f'render_size = "{size}"\n')
+        assert load_config(f).render_size == size
+
+
+@pytest.mark.parametrize("literal", ['"4096x2160"', '"1280x720"', '"4k"', "2160", "true", '"3840X2160"'])
+def test_a_bad_render_size_falls_back_with_a_warning(tmp_path, capsys, literal):
+    f = tmp_path / "config.toml"
+    f.write_text(f"render_size = {literal}\n")
+    assert load_config(f).render_size == "1920x1080"
+    assert "render_size" in capsys.readouterr().err

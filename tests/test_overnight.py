@@ -103,6 +103,20 @@ def test_command_order(cfg, thumbs):
     assert ep.state == "rendered"
 
 
+def test_the_configured_render_size_reaches_the_render_step_and_the_test_override_wins(cfg, thumbs, monkeypatch):
+    monkeypatch.delenv("YTP_TEST_SIZE", raising=False)
+    assert render_size() == "1920x1080" and render_size(cfg) == "1920x1080"
+    cfg.render_size = "3840x2160"
+    assert render_size(cfg) == "3840x2160"
+    ep = _packaged(cfg)
+    calls = []
+    run_episode(ep, cfg, runner=calls.append)
+    render = _plugin(calls)[3]
+    assert render[render.index("--size") + 1] == "3840x2160"
+    monkeypatch.setenv("YTP_TEST_SIZE", "320x180")
+    assert render_size(cfg) == "320x180"                          # tests keep their small frame
+
+
 def test_render_uses_render_size(cfg, thumbs, monkeypatch):
     monkeypatch.setenv("YTP_TEST_SIZE", "320x180")
     assert render_size() == "320x180"

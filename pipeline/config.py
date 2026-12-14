@@ -28,6 +28,8 @@ DEFAULT_RENDER_TIMEOUT_MINUTES = 360.0
 DEFAULT_STEP_TIMEOUT_MINUTES = 30.0
 DEFAULT_GENVIDEO_CAP_USD = 15.0
 DEFAULT_GENVIDEO_REROLLS = 2
+DEFAULT_RENDER_SIZE = "1920x1080"
+RENDER_SIZES = ("1920x1080", "2560x1440", "3840x2160")     # the long film; Shorts stay 1080x1920
 
 
 @dataclass
@@ -47,6 +49,7 @@ class Config:
     motion2d_python: Path | None = None    # the motion2d style's interpreter; None means cinematic_python
     genvideo_cost_cap_usd: float = DEFAULT_GENVIDEO_CAP_USD      # per episode, every paid call counted
     genvideo_max_rerolls: int = DEFAULT_GENVIDEO_REROLLS          # per shot, after the first take
+    render_size: str = DEFAULT_RENDER_SIZE                        # the long film's frame; 3840x2160 uploads sharper
 
 
 def _minutes(data: dict, key: str, default: float) -> float:
@@ -58,6 +61,17 @@ def _minutes(data: dict, key: str, default: float) -> float:
     print(f"config: {key} = {value!r} is not a positive number of minutes; using {default:g}",
           file=sys.stderr)
     return default
+
+
+def _render_size(data: dict) -> str:
+    """One of RENDER_SIZES from the file, else the default with a warning (a typo must not start a 6 h render
+    at a size the pipeline never tested)."""
+    value = data.get("render_size", DEFAULT_RENDER_SIZE)
+    if value in RENDER_SIZES:
+        return value
+    print(f"config: render_size = {value!r} is not one of {', '.join(RENDER_SIZES)}; using {DEFAULT_RENDER_SIZE}",
+          file=sys.stderr)
+    return DEFAULT_RENDER_SIZE
 
 
 def _handle(value) -> str:
@@ -91,6 +105,7 @@ def load_config(path: Path | None = None) -> Config:
         motion2d_python=Path(data["motion2d_python"]).expanduser() if "motion2d_python" in data else None,
         genvideo_cost_cap_usd=_positive(data, "genvideo_cost_cap_usd", DEFAULT_GENVIDEO_CAP_USD),
         genvideo_max_rerolls=int(_positive(data, "genvideo_max_rerolls", DEFAULT_GENVIDEO_REROLLS, zero=True)),
+        render_size=_render_size(data),
     )
 
 
