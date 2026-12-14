@@ -1,0 +1,97 @@
+{
+ "total_duration": 61.0,
+ "lead_in": 0.3,
+ "tail_out": 1.4,
+ "segments": [
+  {
+   "id": 1,
+   "scene": "E01_gag",
+   "caption": "If you earned one lakh rupees every day for a hundred years, you would still be poorer than a made-up merchant prince.",
+   "vo": "If you earned one lakh rupees every day for a hundred years, you would still be poorer than a made-up merchant prince.",
+   "start": 0.3,
+   "end": 7.0,
+   "duration": 6.7
+  },
+  {
+   "id": 2,
+   "scene": "E01_gag",
+   "caption": "Because his pile is ten times taller than yours.",
+   "vo": "Because his pile is ten times taller than yours.",
+   "start": 7.2,
+   "end": 10.6,
+   "duration": 3.4
+  },
+  {
+   "id": 3,
+   "scene": "E02_market",
+   "caption": "Today the top two on the market keep swapping places, one up, one down.",
+   "vo": "Today the top two on the market keep swapping places, one up, one down.",
+   "start": 11.0,
+   "end": 16.4,
+   "duration": 5.4
+  },
+  {
+   "id": 4,
+   "scene": "E03_chapter",
+   "caption": "Go back to the seventeen fifties, and one banker lends to kings.",
+   "vo": "Go back to the seventeen fifties, and one banker lends to kings.",
+   "start": 16.8,
+   "end": 22.4,
+   "duration": 5.6
+  },
+  {
+   "id": 5,
+   "scene": "E03_chapter",
+   "caption": "Merchant Rao is the banker of the world.",
+   "vo": "Merchant Rao is the banker of the world.",
+   "start": 22.6,
+   "end": 26.6,
+   "duration": 4.0
+  },
+  {
+   "id": 6,
+   "scene": "E04_ranks",
+   "caption": "Rank every fortune in history, and the list looks like this.",
+   "vo": "Rank every fortune in history, and the list looks like this.",
+   "start": 27.0,
+   "end": 32.4,
+   "duration": 5.4
+  },
+  {
+   "id": 7,
+   "scene": "E04_ranks",
+   "caption": "Four names, and then a question mark for the legends that are beyond math.",
+   "vo": "Four names, and then a question mark for the legends that are beyond math.",
+   "start": 32.8,
+   "end": 39.8,
+   "duration": 7.0
+  },
+  {
+   "id": 8,
+   "scene": "E05_scale",
+   "caption": "So who is richest of all? Weigh a whole treasure against you.",
+   "vo": "So who is richest of all? Weigh a whole treasure against you.",
+   "start": 40.2,
+   "end": 47.0,
+   "duration": 6.8
+  },
+  {
+   "id": 9,
+   "scene": "E05_scale",
+   "caption": "The scale tips toward you, because you have time, health and choices.",
+   "vo": "The scale tips toward you, because you have time, health and choices.",
+   "start": 47.4,
+   "end": 54.6,
+   "duration": 7.2
+  },
+  {
+   "id": 10,
+   "scene": "E05_scale",
+   "caption": "That makes you richer than any king.",
+   "vo": "That makes you richer than any king.",
+   "start": 55.0,
+   "end": 59.6,
+   "duration": 4.6
+  }
+ ]
+}
